@@ -1,0 +1,9 @@
+# Локальные переменные окружения
+.env
+.env.*
+!.env.example
+
+# Файлы операционной системы
+.DS_Store
+Thumbs.db
+Desktop.ini
