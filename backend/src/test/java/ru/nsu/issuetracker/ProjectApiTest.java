@@ -2,8 +2,13 @@ package ru.nsu.issuetracker;
 
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -207,6 +212,105 @@ class ProjectApiTest extends PostgresTestSupport {
                     .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
                     .andExpect(jsonPath("$.fieldErrors").isEmpty());
         }
+    }
+
+    static Stream<Arguments> invalidFieldValues() {
+        return Stream.of(
+                Arguments.of(request(null, null, "BASIC"), "name", "REQUIRED"),
+                Arguments.of(request("", null, "BASIC"), "name", "REQUIRED"),
+                Arguments.of(request(" \t\r\n ", null, "BASIC"), "name", "REQUIRED"),
+                Arguments.of(request("a".repeat(121), null, "BASIC"), "name", "TOO_LONG"),
+                Arguments.of(request("😀".repeat(121), null, "BASIC"), "name", "TOO_LONG"),
+                Arguments.of(request("Name", "a".repeat(2001), "BASIC"), "description", "TOO_LONG"),
+                Arguments.of(request("Name", "😀".repeat(2001), "BASIC"), "description", "TOO_LONG"),
+                Arguments.of(request("Name", null, null), "boardType", "REQUIRED"),
+                Arguments.of(request("Name", null, ""), "boardType", "REQUIRED"),
+                Arguments.of(request("Name", null, "OTHER"), "boardType", "UNSUPPORTED_VALUE"),
+                Arguments.of("{\"boardType\":\"BASIC\"}", "name", "REQUIRED"),
+                Arguments.of("{\"name\":\"Name\"}", "boardType", "REQUIRED"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidFieldValues")
+    void returnsFieldErrorsWithoutSaving(String request, String field, String code) throws Exception {
+        mvc.perform(post("/api/projects").contentType("application/json").content(request))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value(field))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value(code));
+        assertThat(projects.count()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "", "null", "[]", "{broken", "{} {}",
+            "{\"name\":true,\"boardType\":\"BASIC\"}",
+            "{\"name\":1.5,\"boardType\":\"BASIC\"}",
+            "{\"name\":[],\"boardType\":\"BASIC\"}",
+            "{\"name\":\"Name\",\"description\":17,\"boardType\":\"BASIC\"}",
+            "{\"name\":\"Name\",\"boardType\":5}",
+            "{\"name\":\"Name\",\"boardType\":\"BASIC\",\"extra\":null}"
+    })
+    void rejectsMalformedJsonAndWrongFieldTypes(String request) throws Exception {
+        mvc.perform(post("/api/projects").contentType("application/json").content(request))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.fieldErrors").isEmpty());
+        assertThat(projects.count()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"text/plain", "application/xml", "application/octet-stream"})
+    void rejectsNonJsonContentType(String contentType) throws Exception {
+        mvc.perform(post("/api/projects").contentType(contentType)
+                        .content(request("Name", null, "BASIC")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.fieldErrors").isEmpty());
+        assertThat(projects.count()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"name\":\"Name\",\"boardType\":\"BASIC\"}",
+            "{\"name\":\"Name\",\"description\":null,\"boardType\":\"BASIC\"}",
+            "{\"name\":\"Name\",\"description\":\"   \",\"boardType\":\"BASIC\"}"
+    })
+    void normalizesAbsentNullAndBlankDescription(String request) throws Exception {
+        var response = mvc.perform(post("/api/projects").contentType("application/json").content(request))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        var body = json.readTree(response.getContentAsString());
+        assertThat(body.has("description")).isTrue();
+        assertThat(body.get("description").isNull()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT description FROM projects WHERE id = ?", String.class,
+                UUID.fromString(body.get("id").asString()))).isNull();
+    }
+
+    @Test
+    void acceptsUnicodeLimitsAndKeepsSameSummaryAcrossRoutes() throws Exception {
+        var name = "😀".repeat(120);
+        var description = "😀".repeat(2000);
+        var response = mvc.perform(post("/api/projects").contentType("application/json")
+                        .content(request(" " + name + " ", " " + description + " ", "BASIC")))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        var created = json.readTree(response.getContentAsString());
+        assertThat(created.get("name").asString()).isEqualTo(name);
+        assertThat(created.get("description").asString()).isEqualTo(description);
+        assertThat(created.size()).isEqualTo(6);
+        var list = json.readTree(mvc.perform(get("/api/projects")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        var board = json.readTree(mvc.perform(get(response.getHeader("Location"))).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(list.get("items").get(0)).isEqualTo(created);
+        assertThat(board.get("project")).isEqualTo(created);
+    }
+
+    private static String request(Object name, Object description, Object boardType) {
+        var fields = new java.util.LinkedHashMap<String, Object>();
+        fields.put("name", name);
+        fields.put("description", description);
+        fields.put("boardType", boardType);
+        return JsonMapper.builder().build().writeValueAsString(fields);
     }
 
     private UUID createProject(String name) throws Exception {

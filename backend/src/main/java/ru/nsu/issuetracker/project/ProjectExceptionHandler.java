@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -18,7 +19,8 @@ public class ProjectExceptionHandler {
                 "VALIDATION_ERROR", "Проверьте поля формы", error.errors()));
     }
 
-    @ExceptionHandler({HttpMessageNotReadableException.class, InvalidProjectIdException.class})
+    @ExceptionHandler({HttpMessageNotReadableException.class, InvalidProjectIdException.class,
+            HttpMediaTypeNotSupportedException.class})
     ResponseEntity<ApiError> invalidRequest() {
         return ResponseEntity.badRequest().body(new ApiError(
                 "INVALID_REQUEST", "Некорректный запрос", List.of()));
