@@ -1,0 +1,135 @@
+textarea {
+  font: inherit;
+}
+.type-field svg {
+  width: 16px;
+  height: 16px;
+}
+.after ol {
+  padding: 0;
+  list-style: none;
+}
+.after li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 12px;
+}
+.after li > span {
+  padding: 6px 8px;
+  background: var(--tint);
+  border-radius: 6px;
+  font-weight: 650;
+  color: var(--purple-dark);
+}
+.after small {
+  display: block;
+  margin: 5px 0 0;
+  font-size: 11px;
+}
+.form-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(210px, 1fr);
+  gap: 20px;
+  margin: 30px auto 0;
+  max-width: 1200px;
+}
+.form-panel {
+  padding: clamp(18px, 2vw, 32px);
+  box-shadow: 0 5px 16px #262a4209;
+}
+.form-panel .muted {
+  margin-top: 5px;
+  font-size: 12px;
+}
+fieldset {
+  margin: 20px 0 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+fieldset label {
+  display: block;
+  margin: 23px 0 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+fieldset input,
+fieldset select,
+textarea {
+  width: 100%;
+  border: 1px solid #d9deeb;
+  border-radius: 7px;
+  padding: 10px 12px;
+  color: inherit;
+  background: white;
+}
+textarea {
+  resize: vertical;
+  min-height: 95px;
+}
+fieldset [aria-invalid='true'] {
+  border-color: #d73957;
+}
+.type-field {
+  position: relative;
+}
+.type-field svg {
+  pointer-events: none;
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--purple);
+}
+.type-field select {
+  padding-left: 37px;
+}
+.actions {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.after {
+  padding: 22px;
+}
+.after h2 {
+  font-size: 16px;
+}
+.after li {
+  padding: 15px 0;
+  align-items: center;
+}
+.after li + li {
+  border-top: 1px solid var(--line);
+}
+.after small {
+  color: var(--muted);
+}
+.private-note {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin-top: 16px;
+  padding: 14px;
+  border-left: 3px solid var(--purple);
+  border-radius: 4px;
+  color: var(--purple-dark);
+  background: var(--tint);
+  font-size: 12px;
+}
+@media (max-width: 950px) {
+  .form-layout {
+    gap: 12px;
+  }
+}
+@media (max-width: 700px) {
+  .form-layout {
+    grid-template-columns: 1fr;
+  }
+}
