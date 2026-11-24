@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -105,5 +106,39 @@ class ProjectApiTest extends PostgresTestSupport {
                     .andExpect(jsonPath("$.fieldErrors").isEmpty());
         }
         assertThat(projects.count()).isZero();
+    }
+
+    @Test
+    void returnsEmptyProjectList() throws Exception {
+        mvc.perform(get("/api/projects"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    @Test
+    void listsMembershipProjectsWithStableSorting() throws Exception {
+        var older = createProject("Same name");
+        var first = createProject("Same name");
+        var second = createProject("Same name");
+        var hidden = createProject("Hidden");
+        jdbc.update("DELETE FROM project_members WHERE project_id = ?", hidden);
+        jdbc.update("UPDATE projects SET created_at = '2026-11-23T12:00:00Z' WHERE id = ?", older);
+        jdbc.update("UPDATE projects SET created_at = '2026-11-24T12:00:00Z' WHERE id IN (?, ?)", first, second);
+        var tied = java.util.stream.Stream.of(first.toString(), second.toString()).sorted(java.util.Comparator.reverseOrder()).toList();
+
+        mvc.perform(get("/api/projects"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(3))
+                .andExpect(jsonPath("$.items[0].id").value(tied.get(0)))
+                .andExpect(jsonPath("$.items[1].id").value(tied.get(1)))
+                .andExpect(jsonPath("$.items[2].id").value(older.toString()))
+                .andExpect(jsonPath("$.items[0].currentUserRole.name").value("Создатель"));
+    }
+
+    private UUID createProject(String name) throws Exception {
+        var response = mvc.perform(post("/api/projects").contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("name", name, "boardType", "BASIC"))))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        return UUID.fromString(json.readTree(response.getContentAsString()).get("id").asString());
     }
 }

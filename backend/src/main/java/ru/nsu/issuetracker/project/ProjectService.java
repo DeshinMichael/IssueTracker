@@ -50,4 +50,11 @@ public class ProjectService {
         projects.flush();
         return ProjectSummary.from(project, role);
     }
+
+    @Transactional(readOnly = true)
+    public ProjectList list() {
+        return new ProjectList(projects.findAccessibleProjects(currentUser.id()).stream()
+                .map(access -> ProjectSummary.from(access.project(), access.role()))
+                .toList());
+    }
 }
