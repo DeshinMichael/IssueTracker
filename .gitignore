@@ -7,3 +7,9 @@
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+backend/target/
+frontend/node_modules/
+frontend/dist/
+.idea/
+*.iml
