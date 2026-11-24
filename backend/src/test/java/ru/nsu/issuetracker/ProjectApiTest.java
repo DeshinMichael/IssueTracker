@@ -135,6 +135,80 @@ class ProjectApiTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.items[0].currentUserRole.name").value("Создатель"));
     }
 
+    @Test
+    void readsSavedBoardWithOrderedColumnsAndTransitions() throws Exception {
+        var id = createProject("Board");
+        var response = mvc.perform(get("/api/projects/{id}/board", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.project.id").value(id.toString()))
+                .andExpect(jsonPath("$.workflow.columns[0].name").value("Запланировано"))
+                .andExpect(jsonPath("$.workflow.columns[1].name").value("В работе"))
+                .andExpect(jsonPath("$.workflow.columns[2].name").value("Завершено"))
+                .andExpect(jsonPath("$.workflow.transitions.length()").value(2))
+                .andExpect(jsonPath("$.tasks").isEmpty())
+                .andReturn().getResponse();
+        var workflow = json.readTree(response.getContentAsString()).get("workflow");
+        var boardColumns = workflow.get("columns");
+        assertThat(workflow.get("startColumnId").asString()).isEqualTo(boardColumns.get(0).get("id").asString());
+        for (int position = 0; position < 2; position++) {
+            var transition = workflow.get("transitions").get(position);
+            assertThat(transition.get("sourceId").asString()).isEqualTo(boardColumns.get(position).get("id").asString());
+            assertThat(transition.get("targetId").asString()).isEqualTo(boardColumns.get(position + 1).get("id").asString());
+            assertThat(transition.get("kind").asString()).isEqualTo("FORWARD");
+        }
+        jdbc.update("UPDATE workflow_columns SET name = 'Changed' WHERE id = ?",
+                UUID.fromString(boardColumns.get(1).get("id").asString()));
+        mvc.perform(get("/api/projects/{id}/board", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.workflow.columns[1].name").value("Changed"));
+    }
+
+    @Test
+    void givesDifferentProjectsIndependentGraphs() throws Exception {
+        var first = createProject("First");
+        var second = createProject("Second");
+        var firstBoard = json.readTree(mvc.perform(get("/api/projects/{id}/board", first))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        var secondBoard = json.readTree(mvc.perform(get("/api/projects/{id}/board", second))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        var ids = new java.util.HashSet<String>();
+        for (var board : new tools.jackson.databind.JsonNode[]{firstBoard, secondBoard}) {
+            assertThat(ids.add(board.get("workflow").get("id").asString())).isTrue();
+            for (var column : board.get("workflow").get("columns")) {
+                assertThat(ids.add(column.get("id").asString())).isTrue();
+            }
+            for (var transition : board.get("workflow").get("transitions")) {
+                assertThat(ids.add(transition.get("id").asString())).isTrue();
+            }
+        }
+    }
+
+    @Test
+    void returnsSameNotFoundForMissingAndAnotherUsersProject() throws Exception {
+        var hidden = createProject("Private");
+        var otherUser = UUID.randomUUID();
+        jdbc.update("INSERT INTO users VALUES (?, 'Other user')", otherUser);
+        jdbc.update("UPDATE project_members SET user_id = ? WHERE project_id = ?", otherUser, hidden);
+        String missingBody = mvc.perform(get("/api/projects/{id}/board", UUID.randomUUID()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PROJECT_NOT_FOUND"))
+                .andExpect(jsonPath("$.fieldErrors").isEmpty())
+                .andReturn().getResponse().getContentAsString();
+        mvc.perform(get("/api/projects/{id}/board", hidden))
+                .andExpect(status().isNotFound())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().json(missingBody));
+    }
+
+    @Test
+    void rejectsMalformedAndShortenedUuid() throws Exception {
+        for (var id : new String[]{"not-a-uuid", "1-1-1-1-1"}) {
+            mvc.perform(get("/api/projects/{id}/board", id))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                    .andExpect(jsonPath("$.fieldErrors").isEmpty());
+        }
+    }
+
     private UUID createProject(String name) throws Exception {
         var response = mvc.perform(post("/api/projects").contentType("application/json")
                         .content(json.writeValueAsString(Map.of("name", name, "boardType", "BASIC"))))

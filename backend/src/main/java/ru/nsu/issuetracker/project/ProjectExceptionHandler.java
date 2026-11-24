@@ -18,10 +18,16 @@ public class ProjectExceptionHandler {
                 "VALIDATION_ERROR", "Проверьте поля формы", error.errors()));
     }
 
-    @ExceptionHandler(HttpMessageNotReadableException.class)
+    @ExceptionHandler({HttpMessageNotReadableException.class, InvalidProjectIdException.class})
     ResponseEntity<ApiError> invalidRequest() {
         return ResponseEntity.badRequest().body(new ApiError(
                 "INVALID_REQUEST", "Некорректный запрос", List.of()));
+    }
+
+    @ExceptionHandler(ProjectNotFoundException.class)
+    ResponseEntity<ApiError> notFound() {
+        return ResponseEntity.status(404).body(new ApiError(
+                "PROJECT_NOT_FOUND", "Проект не найден", List.of()));
     }
 
     @ExceptionHandler(Exception.class)
