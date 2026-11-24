@@ -1,0 +1,53 @@
+package ru.nsu.issuetracker.project;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.local.CurrentUser;
+
+@Service
+public class ProjectService {
+    private final ProjectRepository projects;
+    private final WorkflowRepository workflows;
+    private final WorkflowColumnRepository columns;
+    private final WorkflowTransitionRepository transitions;
+    private final ProjectRoleRepository roles;
+    private final ProjectMemberRepository members;
+    private final CurrentUser currentUser;
+
+    public ProjectService(ProjectRepository projects, WorkflowRepository workflows,
+            WorkflowColumnRepository columns, WorkflowTransitionRepository transitions,
+            ProjectRoleRepository roles, ProjectMemberRepository members, CurrentUser currentUser) {
+        this.projects = projects;
+        this.workflows = workflows;
+        this.columns = columns;
+        this.transitions = transitions;
+        this.roles = roles;
+        this.members = members;
+        this.currentUser = currentUser;
+    }
+
+    @Transactional
+    public ProjectSummary create(CreateProjectRequest request) {
+        var input = request.normalized();
+        var userId = currentUser.id();
+        var project = projects.save(new Project(UUID.randomUUID(), input.name(), input.description(),
+                input.boardType(), Instant.now().truncatedTo(ChronoUnit.MICROS)));
+        var workflowId = UUID.randomUUID();
+        var start = new WorkflowColumn(UUID.randomUUID(), workflowId, "Запланировано", 0);
+        var progress = new WorkflowColumn(UUID.randomUUID(), workflowId, "В работе", 1);
+        var done = new WorkflowColumn(UUID.randomUUID(), workflowId, "Завершено", 2);
+        workflows.save(new Workflow(workflowId, project.id(), start.id()));
+        columns.saveAll(List.of(start, progress, done));
+        transitions.saveAll(List.of(
+                new WorkflowTransition(UUID.randomUUID(), workflowId, start.id(), progress.id(), "FORWARD"),
+                new WorkflowTransition(UUID.randomUUID(), workflowId, progress.id(), done.id(), "FORWARD")));
+        var role = roles.save(new ProjectRole(UUID.randomUUID(), project.id(), "Создатель", true));
+        members.save(new ProjectMember(new ProjectMemberId(project.id(), userId), role.id()));
+        projects.flush();
+        return ProjectSummary.from(project, role);
+    }
+}
