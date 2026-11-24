@@ -1,4 +1,4 @@
-import { Link, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import {
   LayoutGrid,
   FolderClosed,
@@ -7,15 +7,12 @@ import {
   UserRound,
 } from 'lucide-react'
 import { boardPath } from '../../app/paths'
-import type { Project } from '../../api/projects'
-export function Sidebar({
-  projects,
-  project,
-}: {
-  projects?: Project[]
-  project?: Project
-}) {
+import { useWorkspaceProjects } from '../../app/workspaceProjects'
+
+export function Sidebar() {
   const { pathname } = useLocation()
+  const { result, retry } = useWorkspaceProjects()
+  const projects = result?.projects
   return (
     <aside className="sidebar">
       <p className="side-label">Рабочее пространство</p>
@@ -53,15 +50,25 @@ export function Sidebar({
           </div>
         ) : (
           <>
-            {(projects ?? (project ? [project] : [])).map((item) => (
-              <Link
+            {!result && <p className="side-message">Загружаем доски…</p>}
+            {result?.status === 'error' && (
+              <div className="side-message">
+                Не удалось загрузить доски.{' '}
+                <button type="button" onClick={retry}>
+                  Повторить
+                </button>
+              </div>
+            )}
+            {projects?.map((item) => (
+              <NavLink
+                end
                 className="side-project"
                 key={item.id}
                 to={boardPath(item.id)}
               >
                 <Columns3 />
                 {item.name}
-              </Link>
+              </NavLink>
             ))}
             <Link className="side-project new-link" to="/projects/new">
               <Plus />

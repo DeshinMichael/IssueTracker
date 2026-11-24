@@ -7,12 +7,10 @@ import { Sidebar } from './Sidebar'
 export function Layout({
   children,
   page,
-  projects,
   project,
 }: {
   children: ReactNode
   page: string
-  projects?: Project[]
   project?: Project
 }) {
   const { pathname } = useLocation()
@@ -32,7 +30,7 @@ export function Layout({
           <UserRound size={17} />
         </span>
       </header>
-      <Sidebar projects={projects} project={project} />
+      <Sidebar />
 
       <main>
         <div className="content">
