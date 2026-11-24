@@ -2,6 +2,7 @@ package ru.nsu.issuetracker.local;
 
 import java.io.IOException;
 import java.util.List;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,6 +34,7 @@ public class SecurityConfiguration {
                 .requestCache(cache -> cache.disable())
                 .csrf(csrf -> csrf.ignoringRequestMatchers(localApi))
                 .authorizeHttpRequests(access -> access
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(localApi).authenticated()
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors
