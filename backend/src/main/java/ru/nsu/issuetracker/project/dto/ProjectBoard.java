@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.project;
+package ru.nsu.issuetracker.project.dto;
 
 import java.util.List;
 import java.util.UUID;

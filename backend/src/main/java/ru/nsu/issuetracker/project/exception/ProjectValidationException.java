@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.project;
+package ru.nsu.issuetracker.project.exception;
 
 import java.util.List;
 import ru.nsu.issuetracker.web.ApiError;

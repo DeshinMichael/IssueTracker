@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.project;
+package ru.nsu.issuetracker.project.service;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -6,6 +6,18 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.project.dto.CreateProjectRequest;
+import ru.nsu.issuetracker.project.dto.ProjectBoard;
+import ru.nsu.issuetracker.project.dto.ProjectList;
+import ru.nsu.issuetracker.project.dto.ProjectSummary;
+import ru.nsu.issuetracker.project.entity.Project;
+import ru.nsu.issuetracker.project.entity.ProjectMember;
+import ru.nsu.issuetracker.project.entity.ProjectMemberId;
+import ru.nsu.issuetracker.project.entity.ProjectRole;
+import ru.nsu.issuetracker.project.exception.ProjectNotFoundException;
+import ru.nsu.issuetracker.project.repository.ProjectMemberRepository;
+import ru.nsu.issuetracker.project.repository.ProjectRepository;
+import ru.nsu.issuetracker.project.repository.ProjectRoleRepository;
 import ru.nsu.issuetracker.security.CurrentUser;
 import ru.nsu.issuetracker.workflow.entity.Workflow;
 import ru.nsu.issuetracker.workflow.entity.WorkflowColumn;

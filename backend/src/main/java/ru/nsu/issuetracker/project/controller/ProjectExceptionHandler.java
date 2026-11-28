@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.project;
+package ru.nsu.issuetracker.project.controller;
 
 import java.util.List;
 import org.slf4j.Logger;
@@ -8,6 +8,9 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import ru.nsu.issuetracker.project.exception.InvalidProjectIdException;
+import ru.nsu.issuetracker.project.exception.ProjectNotFoundException;
+import ru.nsu.issuetracker.project.exception.ProjectValidationException;
 import ru.nsu.issuetracker.web.ApiError;
 
 @RestControllerAdvice(assignableTypes = ProjectController.class)

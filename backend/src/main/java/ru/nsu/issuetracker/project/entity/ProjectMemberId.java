@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.project;
+package ru.nsu.issuetracker.project.entity;
 
 import java.io.Serializable;
 import java.util.UUID;

@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.project;
+package ru.nsu.issuetracker.project.controller;
 
 import java.net.URI;
 import java.util.UUID;
@@ -9,6 +9,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import ru.nsu.issuetracker.project.dto.CreateProjectRequest;
+import ru.nsu.issuetracker.project.dto.ProjectBoard;
+import ru.nsu.issuetracker.project.dto.ProjectList;
+import ru.nsu.issuetracker.project.dto.ProjectSummary;
+import ru.nsu.issuetracker.project.exception.InvalidProjectIdException;
+import ru.nsu.issuetracker.project.service.ProjectService;
 
 @RestController
 @RequestMapping("/api/projects")
