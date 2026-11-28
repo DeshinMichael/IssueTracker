@@ -42,4 +42,4 @@ npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
 
 Из `frontend`: `npm.cmd run build` и `npm.cmd run format:check`.
 
-[Контракт API](docs/api/contract.md).
+[Vision](docs/vision.pdf) · [Analysis Model](docs/models/IssueTracker_AnalysisModel.vpp) · [Контракт API](docs/api/contract.md).
