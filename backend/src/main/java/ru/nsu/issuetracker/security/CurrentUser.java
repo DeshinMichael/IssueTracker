@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.local;
+package ru.nsu.issuetracker.security;
 
 import java.util.UUID;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;

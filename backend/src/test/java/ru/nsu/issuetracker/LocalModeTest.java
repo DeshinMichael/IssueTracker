@@ -19,9 +19,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.WebApplicationContext;
-import ru.nsu.issuetracker.local.CurrentUser;
-import ru.nsu.issuetracker.local.LocalUserInitializer;
-import ru.nsu.issuetracker.local.LocalUserProperties;
+import ru.nsu.issuetracker.security.CurrentUser;
+import ru.nsu.issuetracker.security.local.LocalUserInitializer;
+import ru.nsu.issuetracker.security.local.LocalUserProperties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

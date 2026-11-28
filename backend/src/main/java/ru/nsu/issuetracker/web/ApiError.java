@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.project;
+package ru.nsu.issuetracker.web;
 
 import java.util.List;
 

@@ -13,7 +13,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.springframework.jdbc.core.JdbcTemplate;
-import ru.nsu.issuetracker.local.LocalUserProperties;
+import ru.nsu.issuetracker.security.local.LocalUserProperties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

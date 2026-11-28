@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.local;
+package ru.nsu.issuetracker.security;
 
 import java.io.IOException;
 import java.util.List;
@@ -19,6 +19,7 @@ import org.springframework.security.web.authentication.AnonymousAuthenticationFi
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
+import ru.nsu.issuetracker.security.local.LocalUserProperties;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(LocalUserProperties.class)

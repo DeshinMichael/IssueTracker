@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.local;
+package ru.nsu.issuetracker.security.local;
 
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;

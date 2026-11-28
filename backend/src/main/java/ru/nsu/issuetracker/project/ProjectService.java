@@ -6,7 +6,13 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import ru.nsu.issuetracker.local.CurrentUser;
+import ru.nsu.issuetracker.security.CurrentUser;
+import ru.nsu.issuetracker.workflow.entity.Workflow;
+import ru.nsu.issuetracker.workflow.entity.WorkflowColumn;
+import ru.nsu.issuetracker.workflow.entity.WorkflowTransition;
+import ru.nsu.issuetracker.workflow.repository.WorkflowColumnRepository;
+import ru.nsu.issuetracker.workflow.repository.WorkflowRepository;
+import ru.nsu.issuetracker.workflow.repository.WorkflowTransitionRepository;
 
 @Service
 public class ProjectService {

@@ -1,6 +1,7 @@
 package ru.nsu.issuetracker.project;
 
 import java.util.ArrayList;
+import ru.nsu.issuetracker.web.ApiError;
 
 public record CreateProjectRequest(String name, String description, String boardType) {
     public CreateProjectRequest normalized() {

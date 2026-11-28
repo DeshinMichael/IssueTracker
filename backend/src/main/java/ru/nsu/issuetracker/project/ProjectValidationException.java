@@ -1,6 +1,7 @@
 package ru.nsu.issuetracker.project;
 
 import java.util.List;
+import ru.nsu.issuetracker.web.ApiError;
 
 public class ProjectValidationException extends RuntimeException {
     private final List<ApiError.FieldError> errors;

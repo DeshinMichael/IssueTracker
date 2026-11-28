@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.project;
+package ru.nsu.issuetracker.user.entity;
 
 import java.util.UUID;
 import jakarta.persistence.Column;
@@ -8,16 +8,16 @@ import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "users")
-public class ProjectUser {
+public class User {
     @Id
     private UUID id;
 
     @Column(nullable = false, length = 120)
     private String displayName;
 
-    protected ProjectUser() { }
+    protected User() { }
 
-    public ProjectUser(UUID id, String displayName) {
+    public User(UUID id, String displayName) {
         this.id = id;
         this.displayName = displayName;
     }

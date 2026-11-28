@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.local;
+package ru.nsu.issuetracker.security.local;
 
 import java.util.UUID;
 import org.springframework.boot.context.properties.ConfigurationProperties;
