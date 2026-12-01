@@ -106,6 +106,42 @@ class TaskApiTest extends PostgresTestSupport {
         assertThat(task.get("tags").isEmpty()).isTrue();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"+300000-01-01T00:00:00Z", "+999999999-12-31T23:59:59Z", "+10000-01-01T00:00:00Z",
+            "0000-12-31T23:59:59.999999999Z", "-0001-01-01T00:00:00Z"})
+    void rejectsDueDateOutsideSupportedRangeWithoutWriting(String dueDate) throws Exception {
+        var graph = graph(user);
+        var response = perform(user, post(path(graph)).contentType("application/json").content(
+                json.writeValueAsString(Map.of("title", "Invalid deadline", "dueDate", dueDate))));
+        assertError(response, 400, "VALIDATION_ERROR");
+        var error = body(response).get("fieldErrors").get(0);
+        assertThat(error.get("field").asString()).isEqualTo("dueDate");
+        assertThat(error.get("code").asString()).isEqualTo("INVALID_FORMAT");
+        for (var table : List.of("tasks", "task_assignees", "task_tags")) {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table, Long.class)).isZero();
+        }
+    }
+
+    static Stream<Arguments> supportedDueDates() {
+        return Stream.of(
+                Arguments.of("0001-01-01T00:00:00Z", "0001-01-01T00:00:00Z"),
+                Arguments.of("9999-12-31T23:59:59.999999Z", "9999-12-31T23:59:59.999999Z"),
+                Arguments.of("9999-12-31T23:59:59.999999999Z", "9999-12-31T23:59:59.999999Z"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("supportedDueDates")
+    void persistsAndReadsDueDateBoundaries(String dueDate, String expected) throws Exception {
+        var graph = graph(user);
+        var task = create(graph, Map.of("title", "Boundary", "dueDate", dueDate));
+        assertThat(task.get("dueDate").asString()).isEqualTo(expected);
+        var response = perform(user, get(path(graph) + "/" + task.get("id").asString()));
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(body(response).get("dueDate").asString()).isEqualTo(expected);
+        var board = body(perform(user, get("/api/projects/" + graph.project() + "/board")));
+        assertThat(board.get("tasks").get(0).get("dueDate").asString()).isEqualTo(expected);
+    }
+
     static Stream<Arguments> invalidValues() {
         return Stream.of(
                 Arguments.of("{}", "title", "REQUIRED"),
