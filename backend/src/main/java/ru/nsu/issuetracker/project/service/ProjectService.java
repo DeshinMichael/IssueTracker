@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.history.entity.EventType;
+import ru.nsu.issuetracker.history.service.HistoryService;
 import ru.nsu.issuetracker.project.dto.CreateProjectRequest;
 import ru.nsu.issuetracker.project.dto.ProjectList;
 import ru.nsu.issuetracker.project.dto.ProjectSummary;
@@ -33,10 +35,11 @@ public class ProjectService {
     private final ProjectRoleRepository roles;
     private final ProjectMemberRepository members;
     private final CurrentUser currentUser;
+    private final HistoryService history;
 
     public ProjectService(ProjectRepository projects, WorkflowRepository workflows,
             WorkflowColumnRepository columns, WorkflowTransitionRepository transitions,
-            ProjectRoleRepository roles, ProjectMemberRepository members, CurrentUser currentUser) {
+            ProjectRoleRepository roles, ProjectMemberRepository members, CurrentUser currentUser, HistoryService history) {
         this.projects = projects;
         this.workflows = workflows;
         this.columns = columns;
@@ -44,6 +47,7 @@ public class ProjectService {
         this.roles = roles;
         this.members = members;
         this.currentUser = currentUser;
+        this.history = history;
     }
 
     @Transactional
@@ -64,6 +68,9 @@ public class ProjectService {
         var role = roles.save(new ProjectRole(UUID.randomUUID(), project.id(), "Создатель", true));
         members.save(new ProjectMember(new ProjectMemberId(project.id(), userId), role.id()));
         projects.flush();
+        history.record(EventType.PROJECT_CREATED, project.id(), project.id(), project.name(), null, List.of(
+                history.change("name", null, project.name()),
+                history.change("description", null, project.description())));
         return ProjectSummary.from(project, role);
     }
 

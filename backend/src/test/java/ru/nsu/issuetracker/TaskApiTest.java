@@ -302,10 +302,12 @@ class TaskApiTest extends PostgresTestSupport {
         jdbc.update("INSERT INTO project_members VALUES (?, ?, ?)", UUID.fromString(graph.project()), outsider, role);
         assertError(move(outsider, graph, task, graph.start(), graph.progress()), 403, "FORBIDDEN");
         assertThat(row(task)).isEqualTo(before);
+        assertThat(moveEventCount(task)).isZero();
         assertThat(move(user, graph, task, graph.start(), graph.progress()).getStatus()).isEqualTo(200);
         before = row(task);
         assertError(move(user, graph, task, graph.start(), graph.done()), 409, "CONFLICT_STATE");
         assertThat(row(task)).isEqualTo(before);
+        assertThat(moveEventCount(task)).isEqualTo(1);
     }
 
     @Test
@@ -316,6 +318,7 @@ class TaskApiTest extends PostgresTestSupport {
                 () -> move(user, graph, task, graph.start(), graph.progress())));
         assertThat(responses.stream().map(MockHttpServletResponse::getStatus).toList()).containsExactlyInAnyOrder(200, 409);
         assertError(responses.stream().filter(r -> r.getStatus() == 409).findFirst().orElseThrow(), 409, "CONFLICT_STATE");
+        assertThat(moveEventCount(task)).isEqualTo(1);
         assertThat(body(perform(user, get(path(graph) + "/" + task.get("id").asString()))).get("columnId").asString())
                 .isEqualTo(graph.progress());
     }
@@ -344,6 +347,7 @@ class TaskApiTest extends PostgresTestSupport {
         doThrow(new IllegalStateException("read failed")).when(target).details(any(Task.class));
         assertError(move(user, graph, task, graph.start(), graph.progress()), 500, "INTERNAL_ERROR");
         assertThat(row(task)).isEqualTo(before);
+        assertThat(moveEventCount(task)).isZero();
     }
 
     @Test
@@ -362,6 +366,12 @@ class TaskApiTest extends PostgresTestSupport {
                         UsernamePasswordAuthenticationToken.authenticated(user, null, List.of())))
                         .contentType("application/json").content(payload)).andReturn().getResponse(), 403, "CSRF_INVALID");
         assertThat(row(task)).isEqualTo(before);
+        assertThat(moveEventCount(task)).isZero();
+    }
+
+    private long moveEventCount(JsonNode task) {
+        return jdbc.queryForObject("SELECT count(*) FROM activity_events WHERE task_id = ? AND event_type = 'TASK_MOVED'",
+                Long.class, UUID.fromString(task.get("id").asString()));
     }
 
     private MockHttpServletResponse move(UUID actor, Graph graph, JsonNode task, String expected, String target) throws Exception {
