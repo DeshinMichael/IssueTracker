@@ -76,6 +76,15 @@ class LocalModeTest extends PostgresTestSupport {
     }
 
     @Test
+    void localModeDoesNotBypassAuthenticationOrCsrfOnAuthEndpoints() throws Exception {
+        mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/register").contentType("application/json")
+                        .content("{\"email\":\"local@example.com\",\"name\":\"Local\",\"password\":\"Password123\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk());
+    }
+
+    @Test
     void missingApiRouteKeepsNotFoundStatus() throws Exception {
         try (var client = HttpClient.newHttpClient()) {
             var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/missing")).build();

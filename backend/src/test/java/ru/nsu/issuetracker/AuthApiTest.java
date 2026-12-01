@@ -171,13 +171,37 @@ class AuthApiTest extends PostgresTestSupport {
         var firstUser = body(first.get("/api/auth/me")).get("id").asString();
         var secondUser = body(second.get("/api/auth/me")).get("id").asString();
         assertThat(firstUser).isNotEqualTo(secondUser);
-        var created = first.post("/api/projects", Map.of("name", "Private", "boardType", "BASIC"));
+        var created = first.post("/api/projects", Map.of("name", "Private"));
         assertThat(created.statusCode()).isEqualTo(201);
+        assertThat(body(created).has("boardType")).isFalse();
         var project = body(created).get("id").asString();
+        assertThat(jdbc.queryForObject("SELECT user_id FROM project_members WHERE project_id = ?", UUID.class,
+                UUID.fromString(project))).isEqualTo(UUID.fromString(firstUser));
         assertThat(body(second.get("/api/projects")).get("items").isEmpty()).isTrue();
         assertError(second.get("/api/projects/" + project + "/board"), 404, "PROJECT_NOT_FOUND");
         assertThat(first.post("/api/auth/logout", Map.of()).statusCode()).isEqualTo(204);
         assertThat(body(second.get("/api/auth/me")).get("id").asString()).isEqualTo(secondUser);
+    }
+
+    @Test
+    void projectMembershipDoesNotGrantBoardAccessWithoutPermission() throws Exception {
+        var creator = new Browser();
+        var member = new Browser();
+        creator.register(email());
+        member.register(email());
+        creator.csrf();
+        var created = creator.post("/api/projects", Map.of("name", "Permissions"));
+        assertThat(created.statusCode()).isEqualTo(201);
+        var project = UUID.fromString(body(created).get("id").asString());
+        var user = UUID.fromString(body(member.get("/api/auth/me")).get("id").asString());
+        var role = UUID.randomUUID();
+        jdbc.update("INSERT INTO roles VALUES (?, ?, 'Restricted', false)", role, project);
+        jdbc.update("INSERT INTO project_members VALUES (?, ?, ?)", project, user, role);
+        assertError(member.get("/api/projects/" + project + "/board"), 403, "FORBIDDEN");
+        assertThat(creator.get("/api/projects/" + project + "/board").statusCode()).isEqualTo(200);
+        member.csrf();
+        assertError(member.post("/api/projects", Map.of("name", "Old API", "boardType", "BASIC")),
+                400, "INVALID_REQUEST");
     }
 
     private Map<String, String> registration(String email) {

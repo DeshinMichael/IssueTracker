@@ -5,6 +5,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
 import ru.nsu.issuetracker.project.dto.CreateProjectRequest;
 import ru.nsu.issuetracker.project.dto.ProjectBoard;
@@ -53,7 +54,7 @@ public class ProjectService {
         var input = request.normalized();
         var userId = currentUser.id();
         var project = projects.save(new Project(UUID.randomUUID(), input.name(), input.description(),
-                input.boardType(), Instant.now().truncatedTo(ChronoUnit.MICROS)));
+                "BASIC", Instant.now().truncatedTo(ChronoUnit.MICROS)));
         var workflowId = UUID.randomUUID();
         var start = new WorkflowColumn(UUID.randomUUID(), workflowId, "Запланировано", 0);
         var progress = new WorkflowColumn(UUID.randomUUID(), workflowId, "В работе", 1);
@@ -80,6 +81,9 @@ public class ProjectService {
     public ProjectBoard board(UUID projectId) {
         var access = projects.findAccessibleProject(projectId, currentUser.id())
                 .orElseThrow(ProjectNotFoundException::new);
+        if (!access.role().hasAllPermissions()) {
+            throw new AccessDeniedException("VIEW_BOARD is not granted");
+        }
         var workflow = workflows.findByProjectId(projectId)
                 .orElseThrow(() -> new IllegalStateException("Project has no workflow"));
         var boardColumns = columns.findByWorkflowIdOrderByPositionAsc(workflow.id()).stream()

@@ -4,6 +4,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -41,5 +42,10 @@ public class ProjectExceptionHandler {
         LOGGER.error("Project request failed", error);
         return ResponseEntity.internalServerError().body(new ApiError(
                 "INTERNAL_ERROR", "Не удалось выполнить запрос", List.of()));
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    ResponseEntity<ApiError> forbidden() {
+        return ResponseEntity.status(403).body(new ApiError("FORBIDDEN", "Недостаточно прав", List.of()));
     }
 }

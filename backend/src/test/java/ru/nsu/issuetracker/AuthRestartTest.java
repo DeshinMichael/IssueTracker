@@ -31,7 +31,7 @@ class AuthRestartTest extends PostgresTestSupport {
             assertThat(registered.statusCode()).isEqualTo(201);
             cookie = cookie(registered);
             token = json.readTree(send(client, port, "/api/auth/csrf", cookie, null, null).body()).get("token").asString();
-            var created = send(client, port, "/api/projects", cookie, token, "{\"name\":\"Restart\",\"boardType\":\"BASIC\"}");
+            var created = send(client, port, "/api/projects", cookie, token, "{\"name\":\"Restart\"}");
             assertThat(created.statusCode()).isEqualTo(201);
             project = json.readTree(created.body()).get("id").asString();
         }
