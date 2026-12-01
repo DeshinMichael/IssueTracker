@@ -107,7 +107,7 @@ class SchemaTest extends PostgresTestSupport {
 
     private UUID createUser() {
         var id = UUID.randomUUID();
-        jdbc.update("INSERT INTO users VALUES (?, 'Test')", id);
+        jdbc.update("INSERT INTO users (id, display_name) VALUES (?, 'Test')", id);
         return id;
     }
 

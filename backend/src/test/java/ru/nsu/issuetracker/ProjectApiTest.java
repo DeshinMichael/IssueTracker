@@ -192,7 +192,7 @@ class ProjectApiTest extends PostgresTestSupport {
     void returnsSameNotFoundForMissingAndAnotherUsersProject() throws Exception {
         var hidden = createProject("Private");
         var otherUser = UUID.randomUUID();
-        jdbc.update("INSERT INTO users VALUES (?, 'Other user')", otherUser);
+        jdbc.update("INSERT INTO users (id, display_name) VALUES (?, 'Other user')", otherUser);
         jdbc.update("UPDATE project_members SET user_id = ? WHERE project_id = ?", otherUser, hidden);
         String missingBody = mvc.perform(get("/api/projects/{id}/board", UUID.randomUUID()))
                 .andExpect(status().isNotFound())
