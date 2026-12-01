@@ -13,7 +13,7 @@
 ```powershell
 docker compose up -d --wait
 cd backend
-.\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=local'
+.\mvnw.cmd spring-boot:run
 ```
 
 Во втором терминале:
@@ -32,7 +32,11 @@ npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
 
 Настройки БД: [.env.example](.env.example). Адрес API для Vite: `API_PROXY_TARGET` в `frontend/.env.local`, образец - [frontend/.env.example](frontend/.env.example).
 
-Профиль `local` включает тестового пользователя без авторизации и предназначен только для локальной разработки. Без него доступ к API закрыт.
+По умолчанию API использует регистрацию, серверные сессии и CSRF по [контракту](docs/api/contract.md). После перезапуска сервера нужен повторный вход. Прежние локальные пользователи не получают учётные данные автоматически.
+
+Профиль `local` включает тестового пользователя для API проектов, доступного с loopback-адреса: `.\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=local'`. API авторизации всегда работает через настоящую сессию.
+
+Фронтенд пока не адаптирован к авторизации и изменению API проектов, это задача [#18](https://github.com/DeshinMichael/IssueTracker/issues/18).
 
 ## Остановка и проверки
 

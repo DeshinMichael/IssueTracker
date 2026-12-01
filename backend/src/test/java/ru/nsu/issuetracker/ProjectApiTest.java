@@ -52,12 +52,12 @@ class ProjectApiTest extends PostgresTestSupport {
     void createsCompleteProjectAndReturnsLocation() throws Exception {
         var response = mvc.perform(post("/api/projects").contentType("application/json")
                         .content("""
-                                {"name":"  Учебный проект  ","description":"  Описание  ","boardType":"BASIC"}
+                                {"name":"  Учебный проект  ","description":"  Описание  "}
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.name").value("Учебный проект"))
                 .andExpect(jsonPath("$.description").value("Описание"))
-                .andExpect(jsonPath("$.boardType").value("BASIC"))
+                .andExpect(jsonPath("$.boardType").doesNotExist())
                 .andExpect(jsonPath("$.currentUserRole.name").value("Создатель"))
                 .andExpect(jsonPath("$.currentUserRole.hasAllPermissions").value(true))
                 .andReturn().getResponse();
@@ -90,7 +90,7 @@ class ProjectApiTest extends PostgresTestSupport {
         }).when(members).save(any(ProjectMember.class));
 
         mvc.perform(post("/api/projects").contentType("application/json")
-                        .content(json.writeValueAsString(Map.of("name", "Rollback", "boardType", "BASIC"))))
+                        .content(json.writeValueAsString(Map.of("name", "Rollback"))))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
                 .andExpect(jsonPath("$.fieldErrors").isEmpty());
@@ -103,8 +103,8 @@ class ProjectApiTest extends PostgresTestSupport {
     @Test
     void rejectsUnknownFieldsAndWrongTypesBeforeWriting() throws Exception {
         for (var request : new String[]{
-                "{\"name\":\"Test\",\"boardType\":\"BASIC\",\"ownerId\":\"ignored\"}",
-                "{\"name\":42,\"boardType\":\"BASIC\"}"}) {
+                "{\"name\":\"Test\",\"ownerId\":\"ignored\"}",
+                "{\"name\":42}"}) {
             mvc.perform(post("/api/projects").contentType("application/json").content(request))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
@@ -192,7 +192,7 @@ class ProjectApiTest extends PostgresTestSupport {
     void returnsSameNotFoundForMissingAndAnotherUsersProject() throws Exception {
         var hidden = createProject("Private");
         var otherUser = UUID.randomUUID();
-        jdbc.update("INSERT INTO users VALUES (?, 'Other user')", otherUser);
+        jdbc.update("INSERT INTO users (id, display_name) VALUES (?, 'Other user')", otherUser);
         jdbc.update("UPDATE project_members SET user_id = ? WHERE project_id = ?", otherUser, hidden);
         String missingBody = mvc.perform(get("/api/projects/{id}/board", UUID.randomUUID()))
                 .andExpect(status().isNotFound())
@@ -216,18 +216,14 @@ class ProjectApiTest extends PostgresTestSupport {
 
     static Stream<Arguments> invalidFieldValues() {
         return Stream.of(
-                Arguments.of(request(null, null, "BASIC"), "name", "REQUIRED"),
-                Arguments.of(request("", null, "BASIC"), "name", "REQUIRED"),
-                Arguments.of(request(" \t\r\n ", null, "BASIC"), "name", "REQUIRED"),
-                Arguments.of(request("a".repeat(121), null, "BASIC"), "name", "TOO_LONG"),
-                Arguments.of(request("😀".repeat(121), null, "BASIC"), "name", "TOO_LONG"),
-                Arguments.of(request("Name", "a".repeat(2001), "BASIC"), "description", "TOO_LONG"),
-                Arguments.of(request("Name", "😀".repeat(2001), "BASIC"), "description", "TOO_LONG"),
-                Arguments.of(request("Name", null, null), "boardType", "REQUIRED"),
-                Arguments.of(request("Name", null, ""), "boardType", "REQUIRED"),
-                Arguments.of(request("Name", null, "OTHER"), "boardType", "UNSUPPORTED_VALUE"),
-                Arguments.of("{\"boardType\":\"BASIC\"}", "name", "REQUIRED"),
-                Arguments.of("{\"name\":\"Name\"}", "boardType", "REQUIRED"));
+                Arguments.of(request(null, null), "name", "REQUIRED"),
+                Arguments.of(request("", null), "name", "REQUIRED"),
+                Arguments.of(request(" \t\r\n ", null), "name", "REQUIRED"),
+                Arguments.of(request("a".repeat(121), null), "name", "TOO_LONG"),
+                Arguments.of(request("😀".repeat(121), null), "name", "TOO_LONG"),
+                Arguments.of(request("Name", "a".repeat(2001)), "description", "TOO_LONG"),
+                Arguments.of(request("Name", "😀".repeat(2001)), "description", "TOO_LONG"),
+                Arguments.of("{}", "name", "REQUIRED"));
     }
 
     @ParameterizedTest
@@ -244,12 +240,12 @@ class ProjectApiTest extends PostgresTestSupport {
     @ParameterizedTest
     @ValueSource(strings = {
             "", "null", "[]", "{broken", "{} {}",
-            "{\"name\":true,\"boardType\":\"BASIC\"}",
-            "{\"name\":1.5,\"boardType\":\"BASIC\"}",
-            "{\"name\":[],\"boardType\":\"BASIC\"}",
-            "{\"name\":\"Name\",\"description\":17,\"boardType\":\"BASIC\"}",
+            "{\"name\":true}",
+            "{\"name\":1.5}",
+            "{\"name\":[]}",
+            "{\"name\":\"Name\",\"description\":17}",
             "{\"name\":\"Name\",\"boardType\":5}",
-            "{\"name\":\"Name\",\"boardType\":\"BASIC\",\"extra\":null}"
+            "{\"name\":\"Name\",\"extra\":null}"
     })
     void rejectsMalformedJsonAndWrongFieldTypes(String request) throws Exception {
         mvc.perform(post("/api/projects").contentType("application/json").content(request))
@@ -263,7 +259,7 @@ class ProjectApiTest extends PostgresTestSupport {
     @ValueSource(strings = {"text/plain", "application/xml", "application/octet-stream"})
     void rejectsNonJsonContentType(String contentType) throws Exception {
         mvc.perform(post("/api/projects").contentType(contentType)
-                        .content(request("Name", null, "BASIC")))
+                        .content(request("Name", null)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
                 .andExpect(jsonPath("$.fieldErrors").isEmpty());
@@ -272,9 +268,9 @@ class ProjectApiTest extends PostgresTestSupport {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "{\"name\":\"Name\",\"boardType\":\"BASIC\"}",
-            "{\"name\":\"Name\",\"description\":null,\"boardType\":\"BASIC\"}",
-            "{\"name\":\"Name\",\"description\":\"   \",\"boardType\":\"BASIC\"}"
+            "{\"name\":\"Name\"}",
+            "{\"name\":\"Name\",\"description\":null}",
+            "{\"name\":\"Name\",\"description\":\"   \"}"
     })
     void normalizesAbsentNullAndBlankDescription(String request) throws Exception {
         var response = mvc.perform(post("/api/projects").contentType("application/json").content(request))
@@ -291,12 +287,12 @@ class ProjectApiTest extends PostgresTestSupport {
         var name = "😀".repeat(120);
         var description = "😀".repeat(2000);
         var response = mvc.perform(post("/api/projects").contentType("application/json")
-                        .content(request(" " + name + " ", " " + description + " ", "BASIC")))
+                        .content(request(" " + name + " ", " " + description + " ")))
                 .andExpect(status().isCreated()).andReturn().getResponse();
         var created = json.readTree(response.getContentAsString());
         assertThat(created.get("name").asString()).isEqualTo(name);
         assertThat(created.get("description").asString()).isEqualTo(description);
-        assertThat(created.size()).isEqualTo(6);
+        assertThat(created.size()).isEqualTo(5);
         var list = json.readTree(mvc.perform(get("/api/projects")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
         var board = json.readTree(mvc.perform(get(response.getHeader("Location"))).andExpect(status().isOk())
@@ -305,17 +301,16 @@ class ProjectApiTest extends PostgresTestSupport {
         assertThat(board.get("project")).isEqualTo(created);
     }
 
-    private static String request(Object name, Object description, Object boardType) {
+    private static String request(Object name, Object description) {
         var fields = new java.util.LinkedHashMap<String, Object>();
         fields.put("name", name);
         fields.put("description", description);
-        fields.put("boardType", boardType);
         return JsonMapper.builder().build().writeValueAsString(fields);
     }
 
     private UUID createProject(String name) throws Exception {
         var response = mvc.perform(post("/api/projects").contentType("application/json")
-                        .content(json.writeValueAsString(Map.of("name", name, "boardType", "BASIC"))))
+                        .content(json.writeValueAsString(Map.of("name", name))))
                 .andExpect(status().isCreated()).andReturn().getResponse();
         return UUID.fromString(json.readTree(response.getContentAsString()).get("id").asString());
     }
