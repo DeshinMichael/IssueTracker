@@ -1,4 +1,5 @@
 export const loginPath = '/login'
+export const registerPath = '/register'
 export const projectsPath = '/projects'
 
 export function loginPathFor(url: URL) {

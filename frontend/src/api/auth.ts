@@ -12,6 +12,8 @@ interface LoginInput {
   password: string
 }
 
+type RegisterInput = LoginInput & { name: string }
+
 function parseUser(data: unknown): UserSummary {
   if (
     isRecord(data) &&
@@ -43,17 +45,31 @@ export async function getCsrfToken(signal: AbortSignal): Promise<string> {
   throw new ApiError('Не удалось получить токен безопасности.')
 }
 
-export async function login(
-  input: LoginInput,
+async function submitCredentials(
+  path: string,
+  input: LoginInput | RegisterInput,
   signal: AbortSignal,
+  expectedStatus: number,
 ): Promise<UserSummary> {
   const token = await getCsrfToken(signal)
   return parseUser(
-    await requestJson('/api/auth/login', {
-      method: 'POST',
-      signal,
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
-      body: JSON.stringify(input),
-    }),
+    await requestJson(
+      path,
+      {
+        method: 'POST',
+        signal,
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+        body: JSON.stringify(input),
+      },
+      expectedStatus,
+    ),
   )
+}
+
+export function login(input: LoginInput, signal: AbortSignal) {
+  return submitCredentials('/api/auth/login', input, signal, 200)
+}
+
+export function register(input: RegisterInput, signal: AbortSignal) {
+  return submitCredentials('/api/auth/register', input, signal, 201)
 }

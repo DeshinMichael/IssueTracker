@@ -28,6 +28,17 @@
   margin-top: 14px;
 }
 
+.auth-switch {
+  margin-top: 16px;
+  text-align: center;
+  color: var(--purple-dark);
+}
+
+.auth-switch a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .session-feedback {
   width: min(100% - 32px, 520px);
   margin: 32px auto;

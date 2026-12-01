@@ -1,4 +1,4 @@
-type FieldError = { field: string; message: string }
+type FieldError = { field: string; message: string; code?: string }
 
 export class ApiError extends Error {
   constructor(
@@ -19,7 +19,8 @@ function isFieldError(value: unknown): value is FieldError {
   return (
     isRecord(value) &&
     typeof value.field === 'string' &&
-    typeof value.message === 'string'
+    typeof value.message === 'string' &&
+    (value.code === undefined || typeof value.code === 'string')
   )
 }
 

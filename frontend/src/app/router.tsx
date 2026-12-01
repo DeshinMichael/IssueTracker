@@ -4,16 +4,19 @@ import { CreateProjectPage } from '../pages/create-project/CreateProjectPage'
 import { BoardPage } from '../pages/board/BoardPage'
 import { LoginPage } from '../pages/login/LoginPage'
 import { loginAction } from '../pages/login/loginAction'
+import { RegisterPage } from '../pages/register/RegisterPage'
+import { registerAction } from '../pages/register/registerAction'
 import { createProjectAction } from '../pages/create-project/createProjectAction'
 import { SessionError } from '../components/feedback/SessionError'
 import { Status } from '../components/feedback/Status'
-import { loginPath } from './paths'
+import { loginPath, registerPath } from './paths'
 import { requireSession } from './session'
 import { Workspace } from './Workspace'
 import { projectsLoader, projectsResourcePath } from './workspaceProjects'
 
 export const router = createBrowserRouter([
   { path: loginPath, element: <LoginPage />, action: loginAction },
+  { path: registerPath, element: <RegisterPage />, action: registerAction },
   { path: projectsResourcePath, loader: projectsLoader },
   {
     loader: requireSession,
