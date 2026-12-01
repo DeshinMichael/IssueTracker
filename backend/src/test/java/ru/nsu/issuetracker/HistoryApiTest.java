@@ -165,6 +165,63 @@ class HistoryApiTest extends PostgresTestSupport {
                 "Project", null, List.of())).isInstanceOf(IllegalTransactionStateException.class);
     }
 
+    @Test
+    void moveSnapshotsBothColumnsAndTheActualMover() throws Exception {
+        var project = project();
+        var task = UUID.fromString(body(task(project, Map.of("title", "Moved task"))).get("id").asString());
+        var columns = columns(project);
+        var mover = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, display_name) VALUES (?, 'Mover')", mover);
+        jdbc.update("INSERT INTO project_members (project_id, user_id, role_id) SELECT ?, ?, role_id FROM project_members WHERE project_id = ? AND user_id = ?",
+                project, mover, project, user);
+        var before = Instant.now();
+        assertThat(move(mover, project, task, columns).getStatus()).isEqualTo(200);
+        var saved = jdbc.queryForMap("SELECT * FROM activity_events WHERE task_id = ? AND event_type = 'TASK_MOVED'", task);
+        assertThat(saved.get("actor_id")).isEqualTo(mover);
+        assertThat(saved.get("actor_name")).isEqualTo("Mover");
+        assertThat(saved.get("object_id")).isEqualTo(task);
+        assertThat(saved.get("object_name")).isEqualTo("Moved task");
+        assertThat(((java.sql.Timestamp) saved.get("occurred_at")).toInstant()).isBetween(before, Instant.now());
+        var changes = json.readTree(saved.get("changes").toString());
+        assertThat(changes.size()).isEqualTo(1);
+        assertChange(changes, "column", columns.get(0), columns.get(1));
+        jdbc.update("UPDATE workflow_columns SET name = 'Changed' WHERE id = ?", columns.get(0).get("id"));
+        jdbc.update("UPDATE workflow_columns SET name = 'Changed' WHERE id = ?", columns.get(1).get("id"));
+        jdbc.update("UPDATE users SET display_name = 'Changed' WHERE id = ?", mover);
+        jdbc.update("UPDATE tasks SET title = 'Changed' WHERE id = ?", task);
+        jdbc.update("DELETE FROM tasks WHERE id = ?", task);
+        assertThat(jdbc.queryForMap("SELECT * FROM activity_events WHERE task_id = ? AND event_type = 'TASK_MOVED'", task))
+                .isEqualTo(saved);
+        assertThat(count(project)).isEqualTo(3);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void failedHistoryRollsBackMoveAndEvent(boolean afterInsert) throws Exception {
+        var project = project();
+        var task = UUID.fromString(body(task(project, Map.of("title", "Stable"))).get("id").asString());
+        var columns = columns(project);
+        var before = jdbc.queryForMap("SELECT column_id, position, updated_at FROM tasks WHERE id = ?", task);
+        failHistory(afterInsert);
+        assertThat(move(user, project, task, columns).getStatus()).isEqualTo(500);
+        assertThat(jdbc.queryForMap("SELECT column_id, position, updated_at FROM tasks WHERE id = ?", task)).isEqualTo(before);
+        assertThat(count(project)).isEqualTo(2);
+    }
+
+    private List<Map<String, Object>> columns(UUID project) {
+        return jdbc.queryForList("""
+                SELECT c.id, c.name FROM workflow_columns c JOIN workflows w ON w.id = c.workflow_id
+                WHERE w.project_id = ? ORDER BY c.position
+                """, project);
+    }
+
+    private MockHttpServletResponse move(UUID actor, UUID project, UUID task, List<Map<String, Object>> columns)
+            throws Exception {
+        return perform(actor, post(path(project) + "/" + task + "/move").contentType("application/json")
+                .content(json.writeValueAsString(Map.of("expectedColumnId", columns.get(0).get("id"),
+                        "targetColumnId", columns.get(1).get("id")))));
+    }
+
     private void failHistory(boolean afterInsert) {
         HistoryRepository target = AopTestUtils.getUltimateTargetObject(events);
         doAnswer(invocation -> {

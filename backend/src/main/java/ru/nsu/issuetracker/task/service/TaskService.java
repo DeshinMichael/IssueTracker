@@ -2,9 +2,9 @@ package ru.nsu.issuetracker.task.service;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.UUID;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.nsu.issuetracker.history.entity.EventType;
@@ -89,10 +89,10 @@ public class TaskService {
         var input = request.normalized();
         var task = tasks.findByIdAndProjectId(taskId, projectId)
                 .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
-        if (!columns.existsByIdAndWorkflowId(input.expectedColumnId(), task.workflowId())
-                || !columns.existsByIdAndWorkflowId(input.targetColumnId(), task.workflowId())) {
-            throw new TaskException(404, "COLUMN_NOT_FOUND");
-        }
+        var source = columns.findByIdAndWorkflowId(input.expectedColumnId(), task.workflowId())
+                .orElseThrow(() -> new TaskException(404, "COLUMN_NOT_FOUND"));
+        var target = columns.findByIdAndWorkflowId(input.targetColumnId(), task.workflowId())
+                .orElseThrow(() -> new TaskException(404, "COLUMN_NOT_FOUND"));
         if (!task.columnId().equals(input.expectedColumnId())) {
             throw new TaskException(409, "CONFLICT_STATE");
         }
@@ -104,6 +104,9 @@ public class TaskService {
         task.moveTo(input.targetColumnId(), tasks.nextPosition(input.targetColumnId()),
                 Instant.now().truncatedTo(ChronoUnit.MICROS));
         tasks.flush();
+        history.record(EventType.TASK_MOVED, projectId, task.id(), task.title(), task.id(), List.of(
+                history.change("column", Map.of("id", source.id(), "name", source.name()),
+                        Map.of("id", target.id(), "name", target.name()))));
         return read.details(task);
     }
 }

@@ -5,10 +5,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,6 +26,7 @@ class AuthRestartTest extends PostgresTestSupport {
         String project;
         String task;
         String target;
+        List<Map<String, Object>> history;
         try (var app = start()) {
             int port = app.getWebServer().getPort();
             var csrf = send(client, port, "/api/auth/csrf", null, null, null);
@@ -46,6 +50,11 @@ class AuthRestartTest extends PostgresTestSupport {
             var moved = send(client, port, "/api/projects/" + project + "/tasks/" + task + "/move", cookie, token,
                     "{\"expectedColumnId\":\"" + start + "\",\"targetColumnId\":\"" + target + "\"}");
             assertThat(moved.statusCode()).isEqualTo(200);
+            history = app.getBean(JdbcTemplate.class).queryForList(
+                    "SELECT * FROM activity_events WHERE project_id = ? ORDER BY occurred_at, id", UUID.fromString(project));
+            assertThat(history).hasSize(3);
+            assertThat(history.stream().map(event -> event.get("event_type")).toList())
+                    .containsExactly("PROJECT_CREATED", "TASK_CREATED", "TASK_MOVED");
         }
         try (var app = start()) {
             int port = app.getWebServer().getPort();
@@ -67,6 +76,13 @@ class AuthRestartTest extends PostgresTestSupport {
             assertThat(saved.get("columnId").asString()).isEqualTo(target);
             assertThat(saved.get("tags").get(0).asString()).isEqualTo("backend");
             assertThat(saved.get("creator").get("id")).isEqualTo(json.readTree(login.body()).get("id"));
+            var persisted = app.getBean(JdbcTemplate.class).queryForList(
+                    "SELECT * FROM activity_events WHERE project_id = ? ORDER BY occurred_at, id", UUID.fromString(project));
+            assertThat(persisted).isEqualTo(history);
+            assertThat(persisted).allSatisfy(event -> {
+                assertThat(event.get("actor_id").toString()).isEqualTo(json.readTree(login.body()).get("id").asString());
+                assertThat(event.get("actor_name")).isEqualTo("Restart");
+            });
         }
     }
 
