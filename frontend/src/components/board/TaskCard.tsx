@@ -1,7 +1,15 @@
 import { CalendarDays, UsersRound } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { taskPriorities, type TaskCardData } from '../../api/tasks'
+import { taskPath } from '../../app/paths'
 
-export function TaskCard({ task }: { task: TaskCardData }) {
+export function TaskCard({
+  task,
+  projectId,
+}: {
+  task: TaskCardData
+  projectId: string
+}) {
   const assignees = task.assignees.map((person) => person.name).join(', ')
   const date = task.dueDate ? new Date(task.dueDate) : null
   const due =
@@ -14,7 +22,9 @@ export function TaskCard({ task }: { task: TaskCardData }) {
       <span className="task-priority" data-priority={task.priority}>
         {taskPriorities[task.priority]}
       </span>
-      <h3>{task.title}</h3>
+      <h3>
+        <Link to={taskPath(projectId, task.id)}>{task.title}</Link>
+      </h3>
       {task.tags.length > 0 && (
         <ul className="task-tags" aria-label="Теги">
           {task.tags.map((tag) => (

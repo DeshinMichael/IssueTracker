@@ -20,7 +20,11 @@ export function BoardColumns({ board }: { board: Board }) {
             </h2>
             <div className="column-tasks">
               {tasks.map((task) => (
-                <TaskCard task={task} key={task.id} />
+                <TaskCard
+                  task={task}
+                  projectId={board.project.id}
+                  key={task.id}
+                />
               ))}
             </div>
           </section>

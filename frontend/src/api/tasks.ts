@@ -27,6 +27,13 @@ export interface TaskCardData {
   createdAt: string
 }
 
+export interface TaskDetails extends TaskCardData {
+  projectId: string
+  description: string | null
+  creator: Assignee
+  updatedAt: string
+}
+
 export interface CreateTask {
   title: string
   description: string | null
@@ -72,6 +79,33 @@ export async function getCurrentAssignee(signal: AbortSignal) {
 
 function tasksUrl(projectId: string) {
   return '/api/projects/' + encodeURIComponent(projectId) + '/tasks'
+}
+
+function taskUrl(projectId: string, taskId: string) {
+  return tasksUrl(projectId) + '/' + encodeURIComponent(taskId)
+}
+
+function isTaskDetails(value: unknown): value is TaskDetails {
+  return (
+    isRecord(value) &&
+    isTaskCard(value) &&
+    typeof value.projectId === 'string' &&
+    (value.description === null || typeof value.description === 'string') &&
+    isAssignee(value.creator) &&
+    typeof value.updatedAt === 'string'
+  )
+}
+
+export async function getTask(
+  projectId: string,
+  taskId: string,
+  signal: AbortSignal,
+) {
+  const data = await requestJson(taskUrl(projectId, taskId), { signal }, 200, {
+    notFound: 'Задача не найдена или недоступна.',
+  })
+  if (isTaskDetails(data)) return data
+  throw new ApiError('Не удалось прочитать данные задачи.')
 }
 
 export async function createTask(

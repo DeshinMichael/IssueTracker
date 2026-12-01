@@ -53,6 +53,7 @@
   gap: 8px;
 }
 .task-card {
+  position: relative;
   min-width: 0;
   padding: 12px;
   border: 1px solid var(--line);
@@ -64,6 +65,16 @@
   margin: 6px 0 0;
   font-size: 14px;
   font-weight: 650;
+}
+.task-card h3 a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+}
+.task-card:has(a:hover),
+.task-card:has(a:focus-visible) {
+  border-color: var(--purple);
 }
 .task-priority {
   display: inline-flex;

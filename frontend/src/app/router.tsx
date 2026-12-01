@@ -3,6 +3,8 @@ import { ProjectsPage } from '../pages/projects/ProjectsPage'
 import { CreateProjectPage } from '../pages/create-project/CreateProjectPage'
 import { BoardPage } from '../pages/board/BoardPage'
 import { CreateTaskPage } from '../pages/create-task/CreateTaskPage'
+import { TaskDetailsPage } from '../pages/task-details/TaskDetailsPage'
+import { taskDetailsLoader } from '../pages/task-details/taskDetailsLoader'
 import {
   createTaskAction,
   createTaskLoader,
@@ -29,6 +31,11 @@ export const router = createBrowserRouter([
         element: <CreateTaskPage />,
         loader: createTaskLoader,
         action: createTaskAction,
+      },
+      {
+        path: '/projects/:id/tasks/:taskId',
+        element: <TaskDetailsPage />,
+        loader: taskDetailsLoader,
       },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
