@@ -3,6 +3,7 @@ import { getBoard } from '../../api/projects'
 import { Layout } from '../layout/Layout'
 import { Status } from '../feedback/Status'
 import { useResource } from '../../hooks/useResource'
+import { BoardColumns } from './BoardColumns'
 
 export function BoardContent({ projectId }: { projectId: string }) {
   const load = useCallback(
@@ -25,16 +26,7 @@ export function BoardContent({ projectId }: { projectId: string }) {
               Доска задач · Колонок: {board.columns.length}
             </p>
           </div>
-          <div className="board">
-            {board.columns.map((column) => (
-              <section className="column" key={column.id}>
-                <h2>
-                  <i />
-                  {column.name}
-                </h2>
-              </section>
-            ))}
-          </div>
+          <BoardColumns board={board} />
         </>
       )}
     </Layout>
