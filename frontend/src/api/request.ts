@@ -45,6 +45,8 @@ export async function requestJson(
     throw new ApiError(messages.network ?? 'Не удалось связаться с сервером.')
   }
 
+  if (response.status === 204 && expectedStatus === 204) return null
+
   const data: unknown = await response.json().catch((error: unknown) => {
     if (options.signal?.aborted) throw error
     return null

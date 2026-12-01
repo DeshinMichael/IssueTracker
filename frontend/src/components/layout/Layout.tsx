@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ChevronRight, Columns3, UserRound } from 'lucide-react'
+import { ChevronRight, Columns3 } from 'lucide-react'
 import type { Project } from '../../api/projects'
 
 import { Sidebar } from './Sidebar'
+import { SessionControls } from './SessionControls'
 export function Layout({
   children,
   page,
@@ -26,9 +27,7 @@ export function Layout({
         <div className="top-path">
           Рабочее пространство <span>/</span> <strong>{page}</strong>
         </div>
-        <span className="avatar" title="Локальный пользователь">
-          <UserRound size={17} />
-        </span>
+        <SessionControls />
       </header>
       <Sidebar />
 

@@ -1,9 +1,14 @@
 export const loginPath = '/login'
 export const registerPath = '/register'
+export const logoutPath = '/logout'
 export const projectsPath = '/projects'
 
-export function loginPathFor(url: URL) {
+export function loginPathFor(
+  url: Pick<URL, 'pathname' | 'search'>,
+  expired = false,
+) {
   const params = new URLSearchParams({ next: url.pathname + url.search })
+  if (expired) params.set('expired', '1')
   return loginPath + '?' + params
 }
 

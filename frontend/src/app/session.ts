@@ -3,10 +3,11 @@ import { getCurrentUser } from '../api/auth'
 import { ApiError } from '../api/request'
 import { loginPathFor } from './paths'
 
+export const workspaceRouteId = 'workspace'
+
 export async function requireSession({ request }: LoaderFunctionArgs) {
   try {
-    await getCurrentUser(request.signal)
-    return null
+    return await getCurrentUser(request.signal)
   } catch (error) {
     if (error instanceof ApiError && error.status === 401)
       return replace(loginPathFor(new URL(request.url)))

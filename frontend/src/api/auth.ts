@@ -1,3 +1,4 @@
+import { getCsrfToken } from './csrf'
 import { ApiError, isRecord, requestJson } from './request'
 
 interface UserSummary {
@@ -38,13 +39,6 @@ export async function getCurrentUser(
   return parseUser(await requestJson('/api/auth/me', { signal }))
 }
 
-export async function getCsrfToken(signal: AbortSignal): Promise<string> {
-  const data = await requestJson('/api/auth/csrf', { signal })
-  if (isRecord(data) && typeof data.token === 'string' && data.token)
-    return data.token
-  throw new ApiError('Не удалось получить токен безопасности.')
-}
-
 async function submitCredentials(
   path: string,
   input: LoginInput | RegisterInput,
@@ -72,4 +66,13 @@ export function login(input: LoginInput, signal: AbortSignal) {
 
 export function register(input: RegisterInput, signal: AbortSignal) {
   return submitCredentials('/api/auth/register', input, signal, 201)
+}
+
+export async function logout(signal: AbortSignal) {
+  const token = await getCsrfToken(signal)
+  await requestJson(
+    '/api/auth/logout',
+    { method: 'POST', signal, headers: { 'X-CSRF-Token': token } },
+    204,
+  )
 }

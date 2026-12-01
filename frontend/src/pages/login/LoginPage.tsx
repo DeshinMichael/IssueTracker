@@ -14,9 +14,11 @@ export function LoginPage() {
   const error = useActionData<typeof loginAction>()
   const pending = useNavigation().state !== 'idle'
   const { search } = useLocation()
+  const expired = new URLSearchParams(search).get('expired') === '1'
 
   return (
     <AuthPanel title="Вход">
+      {expired && <p className="subtitle">Сеанс истёк. Войдите снова.</p>}
       <Form method="post" aria-busy={pending}>
         <fieldset className="form-fields" disabled={pending}>
           <AuthField

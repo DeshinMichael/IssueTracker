@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 type Result<T> =
   | { status: 'loading' }
   | { status: 'ready'; data: T }
-  | { status: 'error'; message: string }
+  | { status: 'error'; error: unknown }
 
 export function useResource<T>(load: (signal: AbortSignal) => Promise<T>) {
   const [result, setResult] = useState<Result<T>>({ status: 'loading' })
@@ -15,9 +15,8 @@ export function useResource<T>(load: (signal: AbortSignal) => Promise<T>) {
       .then((data) => {
         if (!controller.signal.aborted) setResult({ status: 'ready', data })
       })
-      .catch((error: Error) => {
-        if (!controller.signal.aborted)
-          setResult({ status: 'error', message: error.message })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setResult({ status: 'error', error })
       })
     return () => controller.abort()
   }, [load, attempt])

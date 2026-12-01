@@ -1,4 +1,4 @@
-import { getCsrfToken } from './auth'
+import { getCsrfToken } from './csrf'
 import { ApiError, isRecord, requestJson } from './request'
 
 export interface Project {

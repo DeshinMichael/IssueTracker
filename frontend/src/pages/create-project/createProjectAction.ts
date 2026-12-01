@@ -1,7 +1,7 @@
 import { replace, type ActionFunctionArgs } from 'react-router-dom'
 import { createProject } from '../../api/projects'
 import { ApiError } from '../../api/request'
-import { boardPath } from '../../app/paths'
+import { boardPath, loginPathFor } from '../../app/paths'
 import { validateProject } from './validateProject'
 
 export async function createProjectAction({ request }: ActionFunctionArgs) {
@@ -28,6 +28,8 @@ export async function createProjectAction({ request }: ActionFunctionArgs) {
       error instanceof ApiError
         ? error
         : new ApiError('Не удалось создать проект.')
+    if (failure.status === 401)
+      return replace(loginPathFor(new URL(request.url), true))
     return {
       message: failure.message,
       fieldErrors: failure.fieldErrors,

@@ -9,16 +9,19 @@ import { registerAction } from '../pages/register/registerAction'
 import { createProjectAction } from '../pages/create-project/createProjectAction'
 import { SessionError } from '../components/feedback/SessionError'
 import { Status } from '../components/feedback/Status'
-import { loginPath, registerPath } from './paths'
-import { requireSession } from './session'
+import { loginPath, logoutPath, registerPath } from './paths'
+import { logoutAction } from './logoutAction'
+import { requireSession, workspaceRouteId } from './session'
 import { Workspace } from './Workspace'
 import { projectsLoader, projectsResourcePath } from './workspaceProjects'
 
 export const router = createBrowserRouter([
   { path: loginPath, element: <LoginPage />, action: loginAction },
   { path: registerPath, element: <RegisterPage />, action: registerAction },
+  { path: logoutPath, action: logoutAction },
   { path: projectsResourcePath, loader: projectsLoader },
   {
+    id: workspaceRouteId,
     loader: requireSession,
     element: <Workspace />,
     ErrorBoundary: SessionError,
