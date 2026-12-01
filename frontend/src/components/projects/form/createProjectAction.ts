@@ -1,5 +1,6 @@
 import { replace, type ActionFunctionArgs } from 'react-router-dom'
-import { ApiError, createProject } from '../../../api/projects'
+import { createProject } from '../../../api/projects'
+import { ApiError } from '../../../api/request'
 import { boardPath } from '../../../app/paths'
 
 import { validateProject } from './validateProject'

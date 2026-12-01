@@ -1,5 +1,11 @@
-import { useOutletContext, type LoaderFunctionArgs } from 'react-router-dom'
+import {
+  replace,
+  useOutletContext,
+  type LoaderFunctionArgs,
+} from 'react-router-dom'
 import { getProjects } from '../api/projects'
+import { ApiError } from '../api/request'
+import { loginPath } from './paths'
 
 export const projectsResourcePath = '/resources/projects'
 
@@ -11,6 +17,8 @@ export async function projectsLoader({ request }: LoaderFunctionArgs) {
     }
   } catch (error) {
     if (request.signal.aborted) throw error
+    if (error instanceof ApiError && error.status === 401)
+      throw replace(loginPath)
     return {
       status: 'error' as const,
       message:
