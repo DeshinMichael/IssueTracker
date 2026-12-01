@@ -14,6 +14,7 @@ import ru.nsu.issuetracker.history.entity.EventType;
 import ru.nsu.issuetracker.history.entity.FieldChange;
 import ru.nsu.issuetracker.history.repository.HistoryRepository;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -31,8 +32,12 @@ class HistoryPersistenceTest extends PostgresTestSupport {
         var actor = UUID.randomUUID();
         var task = UUID.randomUUID();
         var value = json.createObjectNode().put("name", "Original");
-        var change = new FieldChange("column", null, value);
+        var previous = json.createObjectNode().set("column", json.createObjectNode().put("name", "Previous"));
+        var change = new FieldChange("column", previous, value);
         value.put("name", "Changed before append");
+        ((ObjectNode) previous.get("column")).put("name", "Changed source");
+        ((ObjectNode) change.beforeValue().get("column")).put("name", "Changed through accessor");
+        ((ObjectNode) change.afterValue()).put("name", "Changed through accessor");
         var time = Instant.now().truncatedTo(ChronoUnit.MICROS);
         events.append(new ActivityEvent(id, project, actor, "Author", EventType.TASK_MOVED,
                 task, "Task", task, time, List.of(change)));
@@ -42,6 +47,7 @@ class HistoryPersistenceTest extends PostgresTestSupport {
         assertThat(saved.get("actor_id")).isEqualTo(actor);
         assertThat(saved.get("task_id")).isEqualTo(task);
         var changes = json.readTree(saved.get("changes").toString());
+        assertThat(changes.get(0).get("beforeValue").get("column").get("name").asString()).isEqualTo("Previous");
         assertThat(changes.get(0).get("afterValue").get("name").asString()).isEqualTo("Original");
         assertThat(jdbc.queryForObject("SELECT occurred_at FROM activity_events WHERE id = ?",
                 java.sql.Timestamp.class, id).toInstant()).isEqualTo(time);
