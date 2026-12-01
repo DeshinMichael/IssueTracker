@@ -5,17 +5,14 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
 import ru.nsu.issuetracker.project.dto.CreateProjectRequest;
-import ru.nsu.issuetracker.project.dto.ProjectBoard;
 import ru.nsu.issuetracker.project.dto.ProjectList;
 import ru.nsu.issuetracker.project.dto.ProjectSummary;
 import ru.nsu.issuetracker.project.entity.Project;
 import ru.nsu.issuetracker.project.entity.ProjectMember;
 import ru.nsu.issuetracker.project.entity.ProjectMemberId;
 import ru.nsu.issuetracker.project.entity.ProjectRole;
-import ru.nsu.issuetracker.project.exception.ProjectNotFoundException;
 import ru.nsu.issuetracker.project.repository.ProjectMemberRepository;
 import ru.nsu.issuetracker.project.repository.ProjectRepository;
 import ru.nsu.issuetracker.project.repository.ProjectRoleRepository;
@@ -75,26 +72,5 @@ public class ProjectService {
         return new ProjectList(projects.findAccessibleProjects(currentUser.id()).stream()
                 .map(access -> ProjectSummary.from(access.project(), access.role()))
                 .toList());
-    }
-
-    @Transactional(readOnly = true)
-    public ProjectBoard board(UUID projectId) {
-        var access = projects.findAccessibleProject(projectId, currentUser.id())
-                .orElseThrow(ProjectNotFoundException::new);
-        if (!access.role().hasAllPermissions()) {
-            throw new AccessDeniedException("VIEW_BOARD is not granted");
-        }
-        var workflow = workflows.findByProjectId(projectId)
-                .orElseThrow(() -> new IllegalStateException("Project has no workflow"));
-        var boardColumns = columns.findByWorkflowIdOrderByPositionAsc(workflow.id()).stream()
-                .map(column -> new ProjectBoard.ColumnDetails(column.id(), column.name(), column.position()))
-                .toList();
-        var boardTransitions = transitions.findOrderedByWorkflowId(workflow.id()).stream()
-                .map(transition -> new ProjectBoard.TransitionDetails(transition.id(), transition.sourceId(),
-                        transition.targetId(), transition.kind()))
-                .toList();
-        return new ProjectBoard(ProjectSummary.from(access.project(), access.role()),
-                new ProjectBoard.WorkflowDetails(workflow.id(), workflow.startColumnId(), boardColumns, boardTransitions),
-                List.of());
     }
 }

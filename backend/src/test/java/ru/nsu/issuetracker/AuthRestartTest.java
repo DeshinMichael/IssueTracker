@@ -21,6 +21,8 @@ class AuthRestartTest extends PostgresTestSupport {
         var email = UUID.randomUUID() + "@example.com";
         String cookie;
         String project;
+        String task;
+        String target;
         try (var app = start()) {
             int port = app.getWebServer().getPort();
             var csrf = send(client, port, "/api/auth/csrf", null, null, null);
@@ -34,6 +36,16 @@ class AuthRestartTest extends PostgresTestSupport {
             var created = send(client, port, "/api/projects", cookie, token, "{\"name\":\"Restart\"}");
             assertThat(created.statusCode()).isEqualTo(201);
             project = json.readTree(created.body()).get("id").asString();
+            var board = json.readTree(send(client, port, "/api/projects/" + project + "/board", cookie, null, null).body());
+            var start = board.get("workflow").get("columns").get(0).get("id").asString();
+            target = board.get("workflow").get("columns").get(1).get("id").asString();
+            var newTask = send(client, port, "/api/projects/" + project + "/tasks", cookie, token,
+                    "{\"title\":\"Restart task\",\"tags\":[\"backend\"]}");
+            assertThat(newTask.statusCode()).isEqualTo(201);
+            task = json.readTree(newTask.body()).get("id").asString();
+            var moved = send(client, port, "/api/projects/" + project + "/tasks/" + task + "/move", cookie, token,
+                    "{\"expectedColumnId\":\"" + start + "\",\"targetColumnId\":\"" + target + "\"}");
+            assertThat(moved.statusCode()).isEqualTo(200);
         }
         try (var app = start()) {
             int port = app.getWebServer().getPort();
@@ -48,6 +60,13 @@ class AuthRestartTest extends PostgresTestSupport {
             var board = send(client, port, "/api/projects/" + project + "/board", cookie, null, null);
             assertThat(board.statusCode()).isEqualTo(200);
             assertThat(json.readTree(board.body()).get("project").get("id").asString()).isEqualTo(project);
+            assertThat(json.readTree(board.body()).get("tasks").get(0).get("columnId").asString()).isEqualTo(target);
+            var details = send(client, port, "/api/projects/" + project + "/tasks/" + task, cookie, null, null);
+            assertThat(details.statusCode()).isEqualTo(200);
+            var saved = json.readTree(details.body());
+            assertThat(saved.get("columnId").asString()).isEqualTo(target);
+            assertThat(saved.get("tags").get(0).asString()).isEqualTo("backend");
+            assertThat(saved.get("creator").get("id")).isEqualTo(json.readTree(login.body()).get("id"));
         }
     }
 
