@@ -2,6 +2,11 @@ import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { ProjectsPage } from '../pages/projects/ProjectsPage'
 import { CreateProjectPage } from '../pages/create-project/CreateProjectPage'
 import { BoardPage } from '../pages/board/BoardPage'
+import { CreateTaskPage } from '../pages/create-task/CreateTaskPage'
+import {
+  createTaskAction,
+  createTaskLoader,
+} from '../pages/create-task/createTaskAction'
 import { createProjectAction } from '../components/projects/form/createProjectAction'
 import { Workspace } from './Workspace'
 import { projectsLoader, projectsResourcePath } from './workspaceProjects'
@@ -19,6 +24,12 @@ export const router = createBrowserRouter([
         action: createProjectAction,
       },
       { path: '/projects/:id/board', element: <BoardPage /> },
+      {
+        path: '/projects/:id/tasks/new',
+        element: <CreateTaskPage />,
+        loader: createTaskLoader,
+        action: createTaskAction,
+      },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

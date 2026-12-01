@@ -1,3 +1,11 @@
+.board-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .column h2 i {
   background: #63718b;
   border-radius: 50%;

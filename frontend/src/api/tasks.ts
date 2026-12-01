@@ -1,4 +1,5 @@
-import { isRecord } from './request'
+import { getCsrfToken } from './csrf'
+import { ApiError, isRecord, requestJson } from './request'
 
 export const taskPriorities = {
   LOW: 'Низкий',
@@ -24,6 +25,15 @@ export interface TaskCardData {
   tags: string[]
   dueDate: string | null
   createdAt: string
+}
+
+export interface CreateTask {
+  title: string
+  description: string | null
+  priority: TaskPriority
+  assigneeIds: string[]
+  tags: string[]
+  dueDate: string | null
 }
 
 function isAssignee(value: unknown): value is Assignee {
@@ -53,4 +63,39 @@ export function isTaskCard(value: unknown): value is TaskCardData {
     (value.dueDate === null || typeof value.dueDate === 'string') &&
     typeof value.createdAt === 'string'
   )
+}
+
+export async function getCurrentAssignee(signal: AbortSignal) {
+  const data = await requestJson('/api/auth/me', { signal })
+  return isAssignee(data) ? { id: data.id, name: data.name } : null
+}
+
+function tasksUrl(projectId: string) {
+  return '/api/projects/' + encodeURIComponent(projectId) + '/tasks'
+}
+
+export async function createTask(
+  projectId: string,
+  input: CreateTask,
+  signal: AbortSignal,
+) {
+  const token = await getCsrfToken(signal)
+  const data = await requestJson(
+    tasksUrl(projectId),
+    {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+      body: JSON.stringify(input),
+    },
+    201,
+    {
+      network: 'Связь прервалась. Перед повтором проверьте доску.',
+      unavailable: 'Сервер недоступен. Перед повтором проверьте доску.',
+    },
+  )
+  if (!isTaskCard(data))
+    throw new ApiError(
+      'Не удалось прочитать ответ. Перед повтором проверьте доску.',
+    )
 }

@@ -1,0 +1,76 @@
+.task-dialog-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.task-dialog {
+  width: min(620px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: clamp(16px, 3vw, 26px);
+  color: inherit;
+}
+
+.task-dialog::backdrop {
+  background: #20233655;
+}
+
+.task-close {
+  padding: 6px;
+}
+
+.task-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+.task-form-grid select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #d9deeb;
+  border-radius: 7px;
+  background: white;
+  color: inherit;
+}
+
+.task-assignees > p {
+  margin: 23px 0 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.task-assignees label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 4px 0;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.task-assignees input {
+  width: auto;
+  flex-shrink: 0;
+  accent-color: var(--purple);
+}
+
+.task-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 500px) {
+  .task-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
