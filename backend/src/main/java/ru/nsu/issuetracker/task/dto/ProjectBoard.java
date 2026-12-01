@@ -1,9 +1,10 @@
-package ru.nsu.issuetracker.project.dto;
+package ru.nsu.issuetracker.task.dto;
 
 import java.util.List;
 import java.util.UUID;
+import ru.nsu.issuetracker.project.dto.ProjectSummary;
 
-public record ProjectBoard(ProjectSummary project, WorkflowDetails workflow, List<Object> tasks) {
+public record ProjectBoard(ProjectSummary project, WorkflowDetails workflow, List<TaskCard> tasks) {
     public record WorkflowDetails(UUID id, UUID startColumnId, List<ColumnDetails> columns,
             List<TransitionDetails> transitions) { }
 
