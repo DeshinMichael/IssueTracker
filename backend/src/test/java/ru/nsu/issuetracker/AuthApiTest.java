@@ -13,6 +13,8 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -158,6 +160,39 @@ class AuthApiTest extends PostgresTestSupport {
             assertError(a.statusCode() == 409 ? a : b, 409, "EMAIL_ALREADY_EXISTS");
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email = ?", Long.class, email)).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"user@a..example.com", "user@-example.com", "user@example-.com", "user@example.com.",
+            "user@.example.com", ".user@example.com", "user.@example.com", "first..last@example.com",
+            "user name@example.com", "user@example .com", "user@@example.com", "@example.com"})
+    void rejectsMalformedEmailInRegistrationAndLogin(String email) throws Exception {
+        var browser = new Browser();
+        browser.csrf();
+        for (var endpoint : List.of("/api/auth/register", "/api/auth/login")) {
+            var input = endpoint.endsWith("register") ? registration(email)
+                    : Map.of("email", email, "password", "Password123");
+            var response = browser.post(endpoint, input);
+            assertError(response, 400, "VALIDATION_ERROR");
+            var error = body(response).get("fieldErrors").get(0);
+            assertThat(error.get("field").asString()).isEqualTo("email");
+            assertThat(error.get("code").asString()).isEqualTo("INVALID_FORMAT");
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email = ?", Long.class, email)).isZero();
+        assertError(browser.get("/api/auth/me"), 401, "UNAUTHORIZED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"first.last+tag@sub.example.com", "user@xn--e1afmkfd.xn--p1ai", "user@пример.рф"})
+    void acceptsValidEmailFormsAndAllowsLogin(String email) throws Exception {
+        var browser = new Browser();
+        browser.register(email);
+        browser.csrf();
+        assertThat(browser.post("/api/auth/logout", Map.of()).statusCode()).isEqualTo(204);
+        browser.csrf();
+        var login = browser.post("/api/auth/login", Map.of("email", email, "password", "Password123"));
+        assertThat(login.statusCode()).as(login.body()).isEqualTo(200);
+        assertThat(body(login).get("email").asString()).isEqualTo(email);
     }
 
     @Test

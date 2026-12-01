@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import java.util.regex.Pattern;
+import jakarta.validation.Validator;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -22,14 +22,15 @@ import ru.nsu.issuetracker.web.ApiError;
 
 @Service
 public class AuthService {
-    private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$", Pattern.UNICODE_CHARACTER_CLASS);
     private final UserRepository users;
     private final PasswordEncoder passwords;
+    private final Validator validator;
     private final String dummyHash;
 
-    public AuthService(UserRepository users, PasswordEncoder passwords) {
+    public AuthService(UserRepository users, PasswordEncoder passwords, Validator validator) {
         this.users = users;
         this.passwords = passwords;
+        this.validator = validator;
         this.dummyHash = passwords.encode(UUID.randomUUID().toString());
     }
 
@@ -77,7 +78,8 @@ public class AuthService {
     private String email(String value, List<ApiError.FieldError> errors) {
         var normalized = value == null ? null : value.trim().toLowerCase(Locale.ROOT);
         length("email", normalized, 1, 254, errors);
-        if (normalized != null && !normalized.isBlank() && !EMAIL.matcher(normalized).matches()) {
+        if (normalized != null && !normalized.isBlank()
+                && !validator.validateValue(User.class, "email", normalized).isEmpty()) {
             errors.add(new ApiError.FieldError("email", "INVALID_FORMAT", "Некорректный email"));
         }
         return normalized;

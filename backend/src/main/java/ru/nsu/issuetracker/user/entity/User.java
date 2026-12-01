@@ -6,6 +6,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.validation.constraints.Email;
 
 @Entity
 @Table(name = "users")
@@ -16,6 +17,7 @@ public class User {
     @Column(nullable = false, length = 120)
     private String displayName;
 
+    @Email
     @Column(length = 254, unique = true)
     private String email;
 
