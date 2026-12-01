@@ -95,4 +95,10 @@ public class Task {
     public int position() { return position; }
     public Instant createdAt() { return createdAt; }
     public Instant updatedAt() { return updatedAt; }
+
+    public void moveTo(UUID columnId, int position, Instant changedAt) {
+        this.columnId = columnId;
+        this.position = position;
+        this.updatedAt = changedAt;
+    }
 }

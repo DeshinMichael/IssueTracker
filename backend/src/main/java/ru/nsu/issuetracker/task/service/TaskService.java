@@ -10,11 +10,14 @@ import ru.nsu.issuetracker.project.repository.ProjectMemberRepository;
 import ru.nsu.issuetracker.project.service.ProjectAccessService;
 import ru.nsu.issuetracker.security.CurrentUser;
 import ru.nsu.issuetracker.task.dto.CreateTaskRequest;
+import ru.nsu.issuetracker.task.dto.MoveTaskRequest;
 import ru.nsu.issuetracker.task.dto.TaskDetails;
 import ru.nsu.issuetracker.task.entity.Task;
 import ru.nsu.issuetracker.task.exception.TaskException;
 import ru.nsu.issuetracker.task.repository.TaskRepository;
 import ru.nsu.issuetracker.workflow.repository.WorkflowRepository;
+import ru.nsu.issuetracker.workflow.repository.WorkflowColumnRepository;
+import ru.nsu.issuetracker.workflow.repository.WorkflowTransitionRepository;
 
 @Service
 public class TaskService {
@@ -24,15 +27,20 @@ public class TaskService {
     private final ProjectMemberRepository members;
     private final CurrentUser currentUser;
     private final TaskReadService read;
+    private final WorkflowColumnRepository columns;
+    private final WorkflowTransitionRepository transitions;
 
     public TaskService(TaskRepository tasks, ProjectAccessService access, WorkflowRepository workflows,
-            ProjectMemberRepository members, CurrentUser currentUser, TaskReadService read) {
+            ProjectMemberRepository members, CurrentUser currentUser, TaskReadService read,
+            WorkflowColumnRepository columns, WorkflowTransitionRepository transitions) {
         this.tasks = tasks;
         this.access = access;
         this.workflows = workflows;
         this.members = members;
         this.currentUser = currentUser;
         this.read = read;
+        this.columns = columns;
+        this.transitions = transitions;
     }
 
     @Transactional
@@ -56,6 +64,30 @@ public class TaskService {
         access.requireFullAccess(projectId);
         var task = tasks.findByIdAndProjectId(taskId, projectId)
                 .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
+        return read.details(task);
+    }
+
+    @Transactional
+    public TaskDetails move(UUID projectId, UUID taskId, MoveTaskRequest request) {
+        access.lockForChange(projectId);
+        var input = request.normalized();
+        var task = tasks.findByIdAndProjectId(taskId, projectId)
+                .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
+        if (!columns.existsByIdAndWorkflowId(input.expectedColumnId(), task.workflowId())
+                || !columns.existsByIdAndWorkflowId(input.targetColumnId(), task.workflowId())) {
+            throw new TaskException(404, "COLUMN_NOT_FOUND");
+        }
+        if (!task.columnId().equals(input.expectedColumnId())) {
+            throw new TaskException(409, "CONFLICT_STATE");
+        }
+        if (input.expectedColumnId().equals(input.targetColumnId())
+                || !transitions.existsByWorkflowIdAndSourceIdAndTargetId(task.workflowId(),
+                        input.expectedColumnId(), input.targetColumnId())) {
+            throw new TaskException(422, "TRANSITION_NOT_ALLOWED");
+        }
+        task.moveTo(input.targetColumnId(), tasks.nextPosition(input.targetColumnId()),
+                Instant.now().truncatedTo(ChronoUnit.MICROS));
+        tasks.flush();
         return read.details(task);
     }
 }

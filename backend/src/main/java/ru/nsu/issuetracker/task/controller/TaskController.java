@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import ru.nsu.issuetracker.task.dto.CreateTaskRequest;
+import ru.nsu.issuetracker.task.dto.MoveTaskRequest;
 import ru.nsu.issuetracker.task.dto.ProjectBoard;
 import ru.nsu.issuetracker.task.dto.TaskDetails;
 import ru.nsu.issuetracker.task.dto.TaskRequestIds;
@@ -40,5 +41,10 @@ public class TaskController {
     @GetMapping("/{projectId}/board")
     public ProjectBoard board(@PathVariable String projectId) {
         return boards.board(TaskRequestIds.parse(projectId));
+    }
+
+    @PostMapping("/{projectId}/tasks/{taskId}/move")
+    public TaskDetails move(@PathVariable String projectId, @PathVariable String taskId, @RequestBody MoveTaskRequest input) {
+        return tasks.move(TaskRequestIds.parse(projectId), TaskRequestIds.parse(taskId), input);
     }
 }

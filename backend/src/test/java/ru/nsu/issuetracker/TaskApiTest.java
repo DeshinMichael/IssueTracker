@@ -222,6 +222,142 @@ class TaskApiTest extends PostgresTestSupport {
         assertThat(statistics.getPrepareStatementCount()).isEqualTo(oneTaskQueries);
     }
 
+    @Test
+    void movesAlongGraphAppendsToTargetAndPreservesDetails() throws Exception {
+        var graph = graph(user);
+        var first = create(graph, Map.of("title", "First", "description", "Details", "tags", List.of("backend"),
+                "assigneeIds", List.of(user.toString())));
+        var second = create(graph, Map.of("title", "Second"));
+        assertThat(move(user, graph, second, graph.start(), graph.progress()).getStatus()).isEqualTo(200);
+        var response = move(user, graph, first, graph.start(), graph.progress());
+        assertThat(response.getStatus()).isEqualTo(200);
+        var moved = body(response);
+        assertThat(moved.get("columnId").asString()).isEqualTo(graph.progress());
+        assertThat(moved.get("position").asInt()).isEqualTo(1);
+        for (var field : List.of("title", "description", "priority", "tags", "assignees", "creator", "createdAt", "dueDate")) {
+            assertThat(moved.get(field)).isEqualTo(first.get(field));
+        }
+        assertThat(java.time.Instant.parse(moved.get("updatedAt").asString()))
+                .isAfterOrEqualTo(java.time.Instant.parse(first.get("updatedAt").asString()));
+        var board = body(perform(user, get("/api/projects/" + graph.project() + "/board")));
+        assertThat(board.get("tasks").get(0).get("id")).isEqualTo(second.get("id"));
+        assertThat(board.get("tasks").get(1).get("id")).isEqualTo(first.get("id"));
+        var finished = move(user, graph, first, graph.progress(), graph.done());
+        assertThat(finished.getStatus()).isEqualTo(200);
+        assertThat(body(finished).get("columnId").asString()).isEqualTo(graph.done());
+        assertThat(body(finished).get("position").asInt()).isZero();
+    }
+
+    @Test
+    void rejectedMovesAndStaleStateDoNotChangeTask() throws Exception {
+        var graph = graph(user);
+        var other = graph(user);
+        var task = create(graph, Map.of("title", "Stable"));
+        var before = row(task);
+        assertError(move(user, graph, task, graph.start(), graph.done()), 422, "TRANSITION_NOT_ALLOWED");
+        assertError(move(user, graph, task, graph.start(), graph.start()), 422, "TRANSITION_NOT_ALLOWED");
+        assertError(move(user, graph, task, graph.start(), other.progress()), 404, "COLUMN_NOT_FOUND");
+        assertError(move(user, graph, task, other.start(), graph.progress()), 404, "COLUMN_NOT_FOUND");
+        assertError(move(user, other, task, other.start(), other.progress()), 404, "TASK_NOT_FOUND");
+        var outsider = user();
+        assertError(move(outsider, graph, task, graph.start(), graph.progress()), 404, "PROJECT_NOT_FOUND");
+        var role = UUID.randomUUID();
+        jdbc.update("INSERT INTO roles VALUES (?, ?, 'Restricted', false)", role, UUID.fromString(graph.project()));
+        jdbc.update("INSERT INTO project_members VALUES (?, ?, ?)", UUID.fromString(graph.project()), outsider, role);
+        assertError(move(outsider, graph, task, graph.start(), graph.progress()), 403, "FORBIDDEN");
+        assertThat(row(task)).isEqualTo(before);
+        assertThat(move(user, graph, task, graph.start(), graph.progress()).getStatus()).isEqualTo(200);
+        before = row(task);
+        assertError(move(user, graph, task, graph.start(), graph.done()), 409, "CONFLICT_STATE");
+        assertThat(row(task)).isEqualTo(before);
+    }
+
+    @Test
+    void concurrentMovesOfSameTaskReturnSuccessAndConflict() throws Exception {
+        var graph = graph(user);
+        var task = create(graph, Map.of("title", "Race"));
+        var responses = race(List.of(() -> move(user, graph, task, graph.start(), graph.progress()),
+                () -> move(user, graph, task, graph.start(), graph.progress())));
+        assertThat(responses.stream().map(MockHttpServletResponse::getStatus).toList()).containsExactlyInAnyOrder(200, 409);
+        assertError(responses.stream().filter(r -> r.getStatus() == 409).findFirst().orElseThrow(), 409, "CONFLICT_STATE");
+        assertThat(body(perform(user, get(path(graph) + "/" + task.get("id").asString()))).get("columnId").asString())
+                .isEqualTo(graph.progress());
+    }
+
+    @Test
+    void concurrentMovesOfDifferentTasksAppendDistinctPositions() throws Exception {
+        var graph = graph(user);
+        var first = create(graph, Map.of("title", "First"));
+        var second = create(graph, Map.of("title", "Second"));
+        var responses = race(List.of(() -> move(user, graph, first, graph.start(), graph.progress()),
+                () -> move(user, graph, second, graph.start(), graph.progress())));
+        var positions = new ArrayList<Integer>();
+        for (var response : responses) {
+            assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(200);
+            positions.add(body(response).get("position").asInt());
+        }
+        assertThat(positions).containsExactlyInAnyOrder(0, 1);
+    }
+
+    @Test
+    void failedMoveRollsBackColumnPositionAndTimestamp() throws Exception {
+        var graph = graph(user);
+        var task = create(graph, Map.of("title", "Rollback"));
+        var before = row(task);
+        TaskReadService target = AopTestUtils.getUltimateTargetObject(read);
+        doThrow(new IllegalStateException("read failed")).when(target).details(any(Task.class));
+        assertError(move(user, graph, task, graph.start(), graph.progress()), 500, "INTERNAL_ERROR");
+        assertThat(row(task)).isEqualTo(before);
+    }
+
+    @Test
+    void validatesMovePayloadAndRequiresSessionAndCsrf() throws Exception {
+        var graph = graph(user);
+        var task = create(graph, Map.of("title", "Validate"));
+        var endpoint = path(graph) + "/" + task.get("id").asString() + "/move";
+        var before = row(task);
+        assertError(perform(user, post(endpoint).contentType("application/json").content("{}")), 400, "VALIDATION_ERROR");
+        assertError(perform(user, post(endpoint).contentType("application/json").content(json.writeValueAsString(
+                Map.of("expectedColumnId", "1-1-1-1-1", "targetColumnId", graph.progress())))), 400, "INVALID_REQUEST");
+        var payload = json.writeValueAsString(Map.of("expectedColumnId", graph.start(), "targetColumnId", graph.progress()));
+        assertError(mvc.perform(post(endpoint).contentType("application/json").content(payload)).andReturn().getResponse(),
+                401, "UNAUTHORIZED");
+        assertError(mvc.perform(post(endpoint).with(authentication(
+                        UsernamePasswordAuthenticationToken.authenticated(user, null, List.of())))
+                        .contentType("application/json").content(payload)).andReturn().getResponse(), 403, "CSRF_INVALID");
+        assertThat(row(task)).isEqualTo(before);
+    }
+
+    private MockHttpServletResponse move(UUID actor, Graph graph, JsonNode task, String expected, String target) throws Exception {
+        return perform(actor, post(path(graph) + "/" + task.get("id").asString() + "/move")
+                .contentType("application/json").content(json.writeValueAsString(
+                        Map.of("expectedColumnId", expected, "targetColumnId", target))));
+    }
+
+    private Map<String, Object> row(JsonNode task) {
+        return jdbc.queryForMap("SELECT column_id, position, updated_at FROM tasks WHERE id = ?",
+                UUID.fromString(task.get("id").asString()));
+    }
+
+    private List<MockHttpServletResponse> race(List<java.util.concurrent.Callable<MockHttpServletResponse>> actions) throws Exception {
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(actions.size())) {
+            var requests = new ArrayList<java.util.concurrent.Future<MockHttpServletResponse>>();
+            for (var action : actions) {
+                requests.add(executor.submit(() -> {
+                    start.await();
+                    return action.call();
+                }));
+            }
+            start.countDown();
+            var responses = new ArrayList<MockHttpServletResponse>();
+            for (var request : requests) {
+                responses.add(request.get(30, TimeUnit.SECONDS));
+            }
+            return responses;
+        }
+    }
+
     private UUID user() {
         var id = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, display_name) VALUES (?, 'Member')", id);
