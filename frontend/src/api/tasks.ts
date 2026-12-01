@@ -133,3 +133,20 @@ export async function createTask(
       'Не удалось прочитать ответ. Перед повтором проверьте доску.',
     )
 }
+
+export async function moveTask(
+  projectId: string,
+  task: TaskCardData,
+  targetColumnId: string,
+  signal: AbortSignal,
+) {
+  const token = await getCsrfToken(signal)
+  const data = await requestJson(taskUrl(projectId, task.id) + '/move', {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+    body: JSON.stringify({ expectedColumnId: task.columnId, targetColumnId }),
+  })
+  if (!isTaskDetails(data) || data.id !== task.id)
+    throw new ApiError('Не удалось подтвердить перенос.')
+}

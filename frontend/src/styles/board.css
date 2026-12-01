@@ -129,6 +129,59 @@
   align-items: center;
   gap: 5px;
 }
+.column[data-drop] {
+  outline: 1px dashed #aa2441;
+  outline-offset: -2px;
+}
+.column[data-drop='allowed'] {
+  outline: 2px solid var(--purple);
+}
+.drop-label {
+  margin-bottom: 10px;
+  color: #aa2441;
+  font-size: 12px;
+}
+[data-drop='allowed'] .drop-label {
+  color: var(--purple-dark);
+}
+.task-move {
+  position: relative;
+  margin-top: 10px;
+  color: var(--purple-dark);
+  font-size: 11px;
+}
+.task-move summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.task-move button {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: inherit;
+  background: white;
+  text-align: left;
+}
+.task-move-note {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.task-card[aria-busy='true'] {
+  outline: 1px solid var(--purple);
+  background: var(--tint);
+}
+.board-move-error {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid #f4c5cc;
+  border-radius: 8px;
+  color: #aa2441;
+  background: #fff1f3;
+}
 @media (max-width: 700px) {
   .board {
     grid-auto-columns: minmax(230px, 84%);

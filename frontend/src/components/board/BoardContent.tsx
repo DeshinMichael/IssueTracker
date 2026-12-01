@@ -7,6 +7,7 @@ import { Layout } from '../layout/Layout'
 import { Status } from '../feedback/Status'
 import { useResource } from '../../hooks/useResource'
 import { BoardColumns } from './BoardColumns'
+import { useTaskMove } from './useTaskMove'
 
 export function BoardContent({
   projectId,
@@ -20,9 +21,15 @@ export function BoardContent({
     [projectId],
   )
   const { result, retry } = useResource(load)
+  const { move, pending, error } = useTaskMove(retry)
   const board = result.status === 'ready' ? result.data : undefined
   return (
     <Layout page="Доска задач" project={board?.project}>
+      {error && (
+        <p className="board-move-error" role="alert">
+          {error}
+        </p>
+      )}
       {result.status === 'error' ? (
         <Status message={result.message} retry={retry} />
       ) : !board ? (
@@ -41,7 +48,11 @@ export function BoardContent({
               Создать задачу
             </Link>
           </div>
-          <BoardColumns board={board} />
+          <BoardColumns
+            board={board}
+            pending={pending}
+            onMove={(task, targetId) => void move(board, task, targetId)}
+          />
           {children?.(board)}
         </>
       )}
