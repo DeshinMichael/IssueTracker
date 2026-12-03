@@ -1,5 +1,7 @@
 @import './base.css';
+@import './forms.css';
 @import './layout.css';
 @import './projects.css';
 @import './create-project.css';
 @import './board.css';
+@import './auth.css';

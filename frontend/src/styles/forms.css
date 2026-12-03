@@ -1,0 +1,35 @@
+.form-fields {
+  margin: 20px 0 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+
+.form-fields label {
+  display: block;
+  margin: 23px 0 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.form-fields input,
+.form-fields textarea {
+  width: 100%;
+  border: 1px solid #d9deeb;
+  border-radius: 7px;
+  padding: 10px 12px;
+  color: inherit;
+  background: white;
+  font: inherit;
+}
+
+.form-fields textarea {
+  resize: vertical;
+  min-height: 95px;
+}
+
+.form-fields [aria-invalid='true'] {
+  border-color: #d73957;
+}

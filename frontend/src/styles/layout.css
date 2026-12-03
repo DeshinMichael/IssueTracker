@@ -55,8 +55,26 @@
   color: #423e60;
   background: #e7e1ff;
 }
-.topbar > .avatar {
+.session-controls {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
+}
+.session-controls .secondary {
+  padding: 5px 10px;
+}
+.session-control-error {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 2;
+  width: min(250px, 85vw);
+  padding: 8px 10px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 7px;
 }
 .avatar.mint {
   background: #e1f2ef;

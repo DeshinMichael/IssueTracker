@@ -26,7 +26,7 @@ export function ProjectForm() {
       <p className="muted">
         Название и описание помогают команде найти нужную доску.
       </p>
-      <fieldset disabled={pending}>
+      <fieldset className="form-fields" disabled={pending}>
         <label htmlFor="name">Название проекта *</label>
         <input
           id="name"

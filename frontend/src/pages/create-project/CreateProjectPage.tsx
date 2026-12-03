@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react'
 import { Layout } from '../../components/layout/Layout'
-import { ProjectForm } from '../../components/projects/form/ProjectForm'
+import { ProjectForm } from './ProjectForm'
 export function CreateProjectPage() {
   return (
     <Layout page="Новый проект">
