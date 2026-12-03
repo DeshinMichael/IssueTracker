@@ -9,7 +9,7 @@ export async function createProjectAction({ request }: ActionFunctionArgs) {
   const name = String(form.get('name') ?? '').trim()
   const description = String(form.get('description') ?? '').trim()
   const errors = validateProject(name, description)
-  if (errors.name || errors.description || form.get('boardType') !== 'BASIC') {
+  if (errors.name || errors.description) {
     return {
       message: 'Проверьте поля формы.',
       fieldErrors: [],
@@ -18,7 +18,7 @@ export async function createProjectAction({ request }: ActionFunctionArgs) {
   }
   try {
     const id = await createProject(
-      { name, description: description || null, boardType: 'BASIC' },
+      { name, description: description || null },
       request.signal,
     )
     return replace(boardPath(id))

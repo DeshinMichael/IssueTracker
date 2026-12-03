@@ -1,10 +1,6 @@
 textarea {
   font: inherit;
 }
-.type-field svg {
-  width: 16px;
-  height: 16px;
-}
 .after ol {
   padding: 0;
   list-style: none;
@@ -57,7 +53,6 @@ fieldset label {
   color: var(--muted);
 }
 fieldset input,
-fieldset select,
 textarea {
   width: 100%;
   border: 1px solid #d9deeb;
@@ -72,20 +67,6 @@ textarea {
 }
 fieldset [aria-invalid='true'] {
   border-color: #d73957;
-}
-.type-field {
-  position: relative;
-}
-.type-field svg {
-  pointer-events: none;
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--purple);
-}
-.type-field select {
-  padding-left: 37px;
 }
 .actions {
   margin-top: 24px;

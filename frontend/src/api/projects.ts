@@ -15,7 +15,6 @@ export interface Board {
 export interface CreateProject {
   name: string
   description: string | null
-  boardType: 'BASIC'
 }
 type FieldError = { field: string; message: string }
 export class ApiError extends Error {

@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Form, Link, useActionData, useNavigation } from 'react-router-dom'
-import { Columns3 } from 'lucide-react'
 
 import type { createProjectAction } from './createProjectAction'
 import { validateProject } from './validateProject'
@@ -13,18 +12,13 @@ export function ProjectForm() {
   const errors = validateProject(draft.name, draft.description)
   const invalid = Boolean(errors.name || errors.description)
   const nameError = nameTouched || draft.name ? errors.name : ''
-  function serverMessage(field: 'name' | 'description' | 'boardType') {
-    if (
-      field !== 'boardType' &&
-      error?.submitted[field] !== draft[field].trim()
-    )
-      return
+  function serverMessage(field: 'name' | 'description') {
+    if (error?.submitted[field] !== draft[field].trim()) return
     return error?.fieldErrors?.find((item) => item.field === field)?.message
   }
   const fields = {
     name: nameError || serverMessage('name'),
     description: errors.description || serverMessage('description'),
-    boardType: serverMessage('boardType'),
   }
   return (
     <Form method="post" className="panel form-panel" aria-busy={pending}>
@@ -66,24 +60,6 @@ export function ProjectForm() {
         {fields.description && (
           <small id="description-error" className="error">
             {fields.description}
-          </small>
-        )}
-        <label htmlFor="board-type">Тип доски</label>
-        <div className="type-field">
-          <Columns3 aria-hidden="true" />
-          <select
-            id="board-type"
-            name="boardType"
-            defaultValue="BASIC"
-            aria-invalid={Boolean(fields.boardType)}
-            aria-describedby={fields.boardType ? 'board-error' : undefined}
-          >
-            <option value="BASIC">Доска задач с колонками</option>
-          </select>
-        </div>
-        {fields.boardType && (
-          <small id="board-error" className="error">
-            {fields.boardType}
           </small>
         )}
       </fieldset>
