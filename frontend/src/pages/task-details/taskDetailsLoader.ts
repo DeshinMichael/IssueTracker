@@ -1,7 +1,8 @@
-import type { LoaderFunctionArgs } from 'react-router-dom'
+import { replace, type LoaderFunctionArgs } from 'react-router-dom'
 import { getBoard } from '../../api/projects'
 import { ApiError } from '../../api/request'
 import { getTask } from '../../api/tasks'
+import { loginPathFor } from '../../app/paths'
 
 export async function taskDetailsLoader({
   params,
@@ -22,6 +23,8 @@ export async function taskDetailsLoader({
     }
   } catch (error) {
     if (request.signal.aborted) throw error
+    if (error instanceof ApiError && error.status === 401)
+      return replace(loginPathFor(new URL(request.url), true))
     return {
       status: 'error' as const,
       retryable: !(

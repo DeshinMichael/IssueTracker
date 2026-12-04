@@ -10,7 +10,7 @@ import {
   isTaskPriority,
   type CreateTask,
 } from '../../api/tasks'
-import { boardPath } from '../../app/paths'
+import { boardPath, loginPathFor } from '../../app/paths'
 
 type FieldErrors = Partial<Record<keyof CreateTask, string>>
 
@@ -19,6 +19,8 @@ export async function createTaskLoader({ request }: LoaderFunctionArgs) {
     return await getCurrentAssignee(request.signal)
   } catch (error) {
     if (request.signal.aborted) throw error
+    if (error instanceof ApiError && error.status === 401)
+      return replace(loginPathFor(new URL(request.url), true))
     return null
   }
 }
@@ -83,6 +85,8 @@ export async function createTaskAction({
     if (request.signal.aborted) throw error
     if (!(error instanceof ApiError))
       return { fields, message: 'Не удалось сохранить задачу.' }
+    if (error.status === 401)
+      return replace(loginPathFor(new URL(request.url), true))
     for (const { field, message } of error.fieldErrors) {
       if (
         field === 'title' ||
