@@ -26,6 +26,7 @@ class UserMigrationTest extends PostgresTestSupport {
         jdbc.update("INSERT INTO roles VALUES (?, ?, 'Creator', true)", role, project);
         jdbc.update("INSERT INTO project_members VALUES (?, ?, ?)", project, user, role);
         config.target("latest").load().migrate();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_events", Long.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT display_name FROM users WHERE id = ?", String.class, user))
                 .isEqualTo("Existing");
         assertThat(jdbc.queryForObject("SELECT email FROM users WHERE id = ?", String.class, user)).isNull();

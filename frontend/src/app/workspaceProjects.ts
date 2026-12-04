@@ -1,5 +1,6 @@
 import { useOutletContext, type LoaderFunctionArgs } from 'react-router-dom'
 import { getProjects } from '../api/projects'
+import { ApiError } from '../api/request'
 
 export const projectsResourcePath = '/resources/projects'
 
@@ -11,6 +12,8 @@ export async function projectsLoader({ request }: LoaderFunctionArgs) {
     }
   } catch (error) {
     if (request.signal.aborted) throw error
+    if (error instanceof ApiError && error.status === 401)
+      return { status: 'expired' as const }
     return {
       status: 'error' as const,
       message:

@@ -1,3 +1,4 @@
+import { getCsrfToken } from './csrf'
 import { ApiError, isRecord, requestJson } from './request'
 import { isTaskCard, type TaskCardData } from './tasks'
 
@@ -64,12 +65,13 @@ export async function createProject(
   input: CreateProject,
   signal: AbortSignal,
 ): Promise<string> {
+  const token = await getCsrfToken(signal)
   const data = await requestJson(
     '/api/projects',
     {
       method: 'POST',
       signal,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
       body: JSON.stringify(input),
     },
     201,

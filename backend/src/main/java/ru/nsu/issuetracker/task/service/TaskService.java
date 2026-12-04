@@ -2,9 +2,13 @@ package ru.nsu.issuetracker.task.service;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.history.entity.EventType;
+import ru.nsu.issuetracker.history.service.HistoryService;
 import ru.nsu.issuetracker.project.entity.ProjectMemberId;
 import ru.nsu.issuetracker.project.repository.ProjectMemberRepository;
 import ru.nsu.issuetracker.project.service.ProjectAccessService;
@@ -29,10 +33,11 @@ public class TaskService {
     private final TaskReadService read;
     private final WorkflowColumnRepository columns;
     private final WorkflowTransitionRepository transitions;
+    private final HistoryService history;
 
     public TaskService(TaskRepository tasks, ProjectAccessService access, WorkflowRepository workflows,
             ProjectMemberRepository members, CurrentUser currentUser, TaskReadService read,
-            WorkflowColumnRepository columns, WorkflowTransitionRepository transitions) {
+            WorkflowColumnRepository columns, WorkflowTransitionRepository transitions, HistoryService history) {
         this.tasks = tasks;
         this.access = access;
         this.workflows = workflows;
@@ -41,6 +46,7 @@ public class TaskService {
         this.read = read;
         this.columns = columns;
         this.transitions = transitions;
+        this.history = history;
     }
 
     @Transactional
@@ -56,7 +62,17 @@ public class TaskService {
                 input.title(), input.description(), input.priority(), input.dueDate(),
                 tasks.nextPosition(workflow.startColumnId()), Instant.now().truncatedTo(ChronoUnit.MICROS),
                 input.assigneeIds(), input.tags());
-        return read.details(tasks.saveAndFlush(task));
+        var details = read.details(tasks.saveAndFlush(task));
+        var column = columns.findById(task.columnId()).orElseThrow();
+        history.record(EventType.TASK_CREATED, projectId, task.id(), task.title(), task.id(), List.of(
+                history.change("title", null, details.title()),
+                history.change("description", null, details.description()),
+                history.change("priority", null, details.priority()),
+                history.change("assignees", null, details.assignees()),
+                history.change("tags", null, details.tags()),
+                history.change("dueDate", null, details.dueDate()),
+                history.change("column", null, Map.of("id", column.id(), "name", column.name()))));
+        return details;
     }
 
     @Transactional(readOnly = true)
@@ -73,10 +89,10 @@ public class TaskService {
         var input = request.normalized();
         var task = tasks.findByIdAndProjectId(taskId, projectId)
                 .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
-        if (!columns.existsByIdAndWorkflowId(input.expectedColumnId(), task.workflowId())
-                || !columns.existsByIdAndWorkflowId(input.targetColumnId(), task.workflowId())) {
-            throw new TaskException(404, "COLUMN_NOT_FOUND");
-        }
+        var source = columns.findByIdAndWorkflowId(input.expectedColumnId(), task.workflowId())
+                .orElseThrow(() -> new TaskException(404, "COLUMN_NOT_FOUND"));
+        var target = columns.findByIdAndWorkflowId(input.targetColumnId(), task.workflowId())
+                .orElseThrow(() -> new TaskException(404, "COLUMN_NOT_FOUND"));
         if (!task.columnId().equals(input.expectedColumnId())) {
             throw new TaskException(409, "CONFLICT_STATE");
         }
@@ -88,6 +104,9 @@ public class TaskService {
         task.moveTo(input.targetColumnId(), tasks.nextPosition(input.targetColumnId()),
                 Instant.now().truncatedTo(ChronoUnit.MICROS));
         tasks.flush();
+        history.record(EventType.TASK_MOVED, projectId, task.id(), task.title(), task.id(), List.of(
+                history.change("column", Map.of("id", source.id(), "name", source.name()),
+                        Map.of("id", target.id(), "name", target.name()))));
         return read.details(task);
     }
 }
