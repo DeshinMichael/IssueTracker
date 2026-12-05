@@ -1,10 +1,12 @@
 import { getCsrfToken } from './csrf'
 import { ApiError, isRecord, requestJson } from './request'
+import { isTaskCard, type TaskCardData } from './tasks'
 
 export interface Project {
   id: string
   name: string
   description: string | null
+  currentUserRole?: { hasAllPermissions: boolean }
 }
 export interface Column {
   id: string
@@ -14,6 +16,12 @@ export interface Column {
 export interface Board {
   project: Project
   columns: Column[]
+  tasks: TaskCardData[]
+  transitions: Transition[]
+}
+interface Transition {
+  sourceId: string
+  targetId: string
 }
 export interface CreateProject {
   name: string
@@ -24,7 +32,10 @@ function project(value: unknown): value is Project {
     isRecord(value) &&
     typeof value.id === 'string' &&
     typeof value.name === 'string' &&
-    (value.description === null || typeof value.description === 'string')
+    (value.description === null || typeof value.description === 'string') &&
+    (value.currentUserRole === undefined ||
+      (isRecord(value.currentUserRole) &&
+        typeof value.currentUserRole.hasAllPermissions === 'boolean'))
   )
 }
 function column(value: unknown): value is Column {
@@ -33,6 +44,13 @@ function column(value: unknown): value is Column {
     typeof value.id === 'string' &&
     typeof value.name === 'string' &&
     typeof value.position === 'number'
+  )
+}
+function transition(value: unknown): value is Transition {
+  return (
+    isRecord(value) &&
+    typeof value.sourceId === 'string' &&
+    typeof value.targetId === 'string'
   )
 }
 const checkList = 'Перед повторной отправкой проверьте список проектов.'
@@ -82,10 +100,15 @@ export async function getBoard(
     isRecord(data.workflow) &&
     Array.isArray(data.workflow.columns) &&
     data.workflow.columns.every(column) &&
-    Array.isArray(data.tasks)
+    Array.isArray(data.workflow.transitions) &&
+    data.workflow.transitions.every(transition) &&
+    Array.isArray(data.tasks) &&
+    data.tasks.every(isTaskCard)
   ) {
     return {
       project: data.project,
+      tasks: data.tasks,
+      transitions: data.workflow.transitions,
       columns: data.workflow.columns
         .slice()
         .sort((a, b) => a.position - b.position),

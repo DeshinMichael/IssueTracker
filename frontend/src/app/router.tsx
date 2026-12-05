@@ -2,6 +2,13 @@ import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { ProjectsPage } from '../pages/projects/ProjectsPage'
 import { CreateProjectPage } from '../pages/create-project/CreateProjectPage'
 import { BoardPage } from '../pages/board/BoardPage'
+import { CreateTaskPage } from '../pages/create-task/CreateTaskPage'
+import {
+  createTaskAction,
+  createTaskLoader,
+} from '../pages/create-task/createTaskAction'
+import { TaskDetailsPage } from '../pages/task-details/TaskDetailsPage'
+import { taskDetailsLoader } from '../pages/task-details/taskDetailsLoader'
 import { LoginPage } from '../pages/login/LoginPage'
 import { loginAction } from '../pages/login/loginAction'
 import { RegisterPage } from '../pages/register/RegisterPage'
@@ -39,6 +46,17 @@ export const router = createBrowserRouter([
         action: createProjectAction,
       },
       { path: '/projects/:id/board', element: <BoardPage /> },
+      {
+        path: '/projects/:id/tasks/new',
+        element: <CreateTaskPage />,
+        loader: createTaskLoader,
+        action: createTaskAction,
+      },
+      {
+        path: '/projects/:id/tasks/:taskId',
+        element: <TaskDetailsPage />,
+        loader: taskDetailsLoader,
+      },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
