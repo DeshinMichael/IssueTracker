@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
-import ru.nsu.issuetracker.history.recording.service.HistoryService;
 import ru.nsu.issuetracker.project.api.InitialWorkflow;
 import ru.nsu.issuetracker.project.management.dto.CreateProjectRequest;
 import ru.nsu.issuetracker.project.management.dto.ProjectList;
@@ -28,10 +28,10 @@ public class ProjectService {
     private final ProjectRoleRepository roles;
     private final ProjectMemberRepository members;
     private final CurrentActor currentUser;
-    private final HistoryService history;
+    private final HistoryWriter history;
 
     public ProjectService(ProjectRepository projects, InitialWorkflow workflows,
-            ProjectRoleRepository roles, ProjectMemberRepository members, CurrentActor currentUser, HistoryService history) {
+            ProjectRoleRepository roles, ProjectMemberRepository members, CurrentActor currentUser, HistoryWriter history) {
         this.projects = projects;
         this.workflows = workflows;
         this.roles = roles;

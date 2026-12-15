@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.ActivityEvent;
 import ru.nsu.issuetracker.history.model.EventType;
 import ru.nsu.issuetracker.history.model.FieldChange;
@@ -17,7 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
-public class HistoryService {
+public class HistoryService implements HistoryWriter {
     private final HistoryRepository events;
     private final CurrentActor currentUser;
     private final UserRepository users;
@@ -30,10 +31,12 @@ public class HistoryService {
         this.json = json;
     }
 
+    @Override
     public FieldChange change(String field, Object beforeValue, Object afterValue) {
         return new FieldChange(field, json.valueToTree(beforeValue), json.valueToTree(afterValue));
     }
 
+    @Override
     public void record(EventType type, UUID projectId, UUID objectId, String objectName, UUID taskId,
             List<FieldChange> changes) {
         var actorId = currentUser.id();

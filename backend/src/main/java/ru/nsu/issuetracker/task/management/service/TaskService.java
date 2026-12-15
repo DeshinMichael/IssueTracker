@@ -7,8 +7,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
-import ru.nsu.issuetracker.history.recording.service.HistoryService;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
@@ -30,10 +30,10 @@ public class TaskService {
     private final ProjectMembers members;
     private final CurrentActor currentUser;
     private final TaskReadService read;
-    private final HistoryService history;
+    private final HistoryWriter history;
 
     public TaskService(TaskRepository tasks, ProjectAccess access, WorkflowQueries workflows,
-            ProjectMembers members, CurrentActor currentUser, TaskReadService read, HistoryService history) {
+            ProjectMembers members, CurrentActor currentUser, TaskReadService read, HistoryWriter history) {
         this.tasks = tasks;
         this.access = access;
         this.workflows = workflows;
