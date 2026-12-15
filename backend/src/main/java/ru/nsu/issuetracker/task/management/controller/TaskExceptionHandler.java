@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import ru.nsu.issuetracker.project.management.exception.ProjectNotFoundException;
 import ru.nsu.issuetracker.task.management.exception.TaskException;
 import ru.nsu.issuetracker.web.ApiError;
+import ru.nsu.issuetracker.workflow.api.TransitionNotAllowedException;
 
 @RestControllerAdvice(assignableTypes = TaskController.class)
 public class TaskExceptionHandler {
@@ -20,6 +21,12 @@ public class TaskExceptionHandler {
     @ExceptionHandler(TaskException.class)
     ResponseEntity<ApiError> task(TaskException error) {
         return ResponseEntity.status(error.status()).body(error.error());
+    }
+
+    @ExceptionHandler(TransitionNotAllowedException.class)
+    ResponseEntity<ApiError> invalidTransition() {
+        return ResponseEntity.status(422).body(new ApiError(
+                "TRANSITION_NOT_ALLOWED", "Переход между колонками запрещён", List.of()));
     }
 
     @ExceptionHandler(ProjectNotFoundException.class)

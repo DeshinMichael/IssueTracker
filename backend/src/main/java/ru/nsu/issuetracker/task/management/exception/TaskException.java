@@ -19,7 +19,6 @@ public class TaskException extends RuntimeException {
             case "COLUMN_NOT_FOUND" -> "Колонка не найдена";
             case "ASSIGNEE_NOT_IN_PROJECT" -> "Исполнитель не участвует в проекте";
             case "CONFLICT_STATE" -> "Задача уже перемещена, обновите доску";
-            case "TRANSITION_NOT_ALLOWED" -> "Переход между колонками запрещён";
             default -> "Некорректный запрос";
         });
         this.status = status;

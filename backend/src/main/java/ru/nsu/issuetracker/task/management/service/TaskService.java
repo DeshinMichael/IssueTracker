@@ -20,33 +20,26 @@ import ru.nsu.issuetracker.task.management.dto.TaskDetails;
 import ru.nsu.issuetracker.task.management.entity.Task;
 import ru.nsu.issuetracker.task.management.exception.TaskException;
 import ru.nsu.issuetracker.task.management.repository.TaskRepository;
-import ru.nsu.issuetracker.workflow.repository.WorkflowColumnRepository;
-import ru.nsu.issuetracker.workflow.repository.WorkflowRepository;
-import ru.nsu.issuetracker.workflow.repository.WorkflowTransitionRepository;
+import ru.nsu.issuetracker.workflow.api.WorkflowQueries;
 
 @Service
 public class TaskService {
     private final TaskRepository tasks;
     private final ProjectAccess access;
-    private final WorkflowRepository workflows;
+    private final WorkflowQueries workflows;
     private final ProjectMembers members;
     private final CurrentActor currentUser;
     private final TaskReadService read;
-    private final WorkflowColumnRepository columns;
-    private final WorkflowTransitionRepository transitions;
     private final HistoryService history;
 
-    public TaskService(TaskRepository tasks, ProjectAccess access, WorkflowRepository workflows,
-            ProjectMembers members, CurrentActor currentUser, TaskReadService read,
-            WorkflowColumnRepository columns, WorkflowTransitionRepository transitions, HistoryService history) {
+    public TaskService(TaskRepository tasks, ProjectAccess access, WorkflowQueries workflows,
+            ProjectMembers members, CurrentActor currentUser, TaskReadService read, HistoryService history) {
         this.tasks = tasks;
         this.access = access;
         this.workflows = workflows;
         this.members = members;
         this.currentUser = currentUser;
         this.read = read;
-        this.columns = columns;
-        this.transitions = transitions;
         this.history = history;
     }
 
@@ -57,13 +50,12 @@ public class TaskService {
         if (!members.areMembers(projectId, input.assigneeIds())) {
             throw new TaskException(422, "ASSIGNEE_NOT_IN_PROJECT");
         }
-        var workflow = workflows.findByProjectId(projectId).orElseThrow();
-        var task = new Task(UUID.randomUUID(), projectId, workflow.id(), workflow.startColumnId(), currentUser.id(),
+        var column = workflows.initialColumn(projectId);
+        var task = new Task(UUID.randomUUID(), projectId, column.workflowId(), column.id(), currentUser.id(),
                 input.title(), input.description(), input.priority(), input.dueDate(),
-                tasks.nextPosition(workflow.startColumnId()), Instant.now().truncatedTo(ChronoUnit.MICROS),
+                tasks.nextPosition(column.id()), Instant.now().truncatedTo(ChronoUnit.MICROS),
                 input.assigneeIds(), input.tags());
         var details = read.details(tasks.saveAndFlush(task));
-        var column = columns.findById(task.columnId()).orElseThrow();
         history.record(EventType.TASK_CREATED, projectId, task.id(), task.title(), task.id(), List.of(
                 history.change("title", null, details.title()),
                 history.change("description", null, details.description()),
@@ -89,19 +81,15 @@ public class TaskService {
         var input = request.normalized();
         var task = tasks.findByIdAndProjectId(taskId, projectId)
                 .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
-        var source = columns.findByIdAndWorkflowId(input.expectedColumnId(), task.workflowId())
+        var source = workflows.column(task.workflowId(), input.expectedColumnId())
                 .orElseThrow(() -> new TaskException(404, "COLUMN_NOT_FOUND"));
-        var target = columns.findByIdAndWorkflowId(input.targetColumnId(), task.workflowId())
+        var target = workflows.column(task.workflowId(), input.targetColumnId())
                 .orElseThrow(() -> new TaskException(404, "COLUMN_NOT_FOUND"));
         if (!task.columnId().equals(input.expectedColumnId())) {
             throw new TaskException(409, "CONFLICT_STATE");
         }
-        if (input.expectedColumnId().equals(input.targetColumnId())
-                || !transitions.existsByWorkflowIdAndSourceIdAndTargetId(task.workflowId(),
-                        input.expectedColumnId(), input.targetColumnId())) {
-            throw new TaskException(422, "TRANSITION_NOT_ALLOWED");
-        }
-        task.moveTo(input.targetColumnId(), tasks.nextPosition(input.targetColumnId()),
+        var transition = workflows.requireTransition(projectId, task.workflowId(), source.id(), target.id());
+        task.moveTo(transition.targetId(), tasks.nextPosition(transition.targetId()),
                 Instant.now().truncatedTo(ChronoUnit.MICROS));
         tasks.flush();
         history.record(EventType.TASK_MOVED, projectId, task.id(), task.title(), task.id(), List.of(

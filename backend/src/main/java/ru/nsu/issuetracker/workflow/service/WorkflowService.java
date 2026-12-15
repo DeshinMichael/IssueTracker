@@ -1,11 +1,15 @@
 package ru.nsu.issuetracker.workflow.service;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import ru.nsu.issuetracker.project.api.InitialWorkflow;
+import ru.nsu.issuetracker.workflow.api.TransitionNotAllowedException;
+import ru.nsu.issuetracker.workflow.api.WorkflowBoard;
+import ru.nsu.issuetracker.workflow.api.WorkflowQueries;
 import ru.nsu.issuetracker.workflow.entity.Workflow;
 import ru.nsu.issuetracker.workflow.entity.WorkflowColumn;
 import ru.nsu.issuetracker.workflow.entity.WorkflowTransition;
@@ -15,7 +19,7 @@ import ru.nsu.issuetracker.workflow.repository.WorkflowTransitionRepository;
 
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
-public class WorkflowService implements InitialWorkflow {
+public class WorkflowService implements InitialWorkflow, WorkflowQueries {
     private final WorkflowRepository workflows;
     private final WorkflowColumnRepository columns;
     private final WorkflowTransitionRepository transitions;
@@ -38,5 +42,36 @@ public class WorkflowService implements InitialWorkflow {
         transitions.saveAll(List.of(
                 new WorkflowTransition(UUID.randomUUID(), workflowId, start.id(), progress.id(), "FORWARD"),
                 new WorkflowTransition(UUID.randomUUID(), workflowId, progress.id(), done.id(), "FORWARD")));
+    }
+
+    @Override
+    public WorkflowBoard board(UUID projectId) {
+        var workflow = workflows.findByProjectId(projectId).orElseThrow();
+        var boardColumns = columns.findByWorkflowIdOrderByPositionAsc(workflow.id()).stream()
+                .map(column -> new WorkflowBoard.ColumnDetails(column.id(), column.name(), column.position())).toList();
+        var boardTransitions = transitions.findOrderedByWorkflowId(workflow.id()).stream()
+                .map(transition -> new WorkflowBoard.TransitionDetails(transition.id(), transition.sourceId(),
+                        transition.targetId(), transition.kind())).toList();
+        return new WorkflowBoard(workflow.id(), workflow.startColumnId(), boardColumns, boardTransitions);
+    }
+
+    @Override
+    public WorkflowColumn initialColumn(UUID projectId) {
+        var workflow = workflows.findByProjectId(projectId).orElseThrow();
+        return column(workflow.id(), workflow.startColumnId()).orElseThrow();
+    }
+
+    @Override
+    public Optional<WorkflowColumn> column(UUID workflowId, UUID columnId) {
+        return columns.findByIdAndWorkflowId(columnId, workflowId);
+    }
+
+    @Override
+    public WorkflowTransition requireTransition(UUID projectId, UUID workflowId, UUID sourceId, UUID targetId) {
+        if (sourceId.equals(targetId)) {
+            throw new TransitionNotAllowedException();
+        }
+        return transitions.findTransition(projectId, workflowId, sourceId, targetId)
+                .orElseThrow(TransitionNotAllowedException::new);
     }
 }

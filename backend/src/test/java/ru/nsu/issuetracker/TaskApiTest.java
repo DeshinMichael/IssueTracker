@@ -305,6 +305,7 @@ class TaskApiTest extends PostgresTestSupport {
         assertThat(moveEventCount(task)).isZero();
         assertThat(move(user, graph, task, graph.start(), graph.progress()).getStatus()).isEqualTo(200);
         before = row(task);
+        assertError(move(user, graph, task, graph.start(), other.done()), 404, "COLUMN_NOT_FOUND");
         assertError(move(user, graph, task, graph.start(), graph.done()), 409, "CONFLICT_STATE");
         assertThat(row(task)).isEqualTo(before);
         assertThat(moveEventCount(task)).isEqualTo(1);
