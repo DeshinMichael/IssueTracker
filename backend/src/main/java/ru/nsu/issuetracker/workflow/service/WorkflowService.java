@@ -1,0 +1,42 @@
+package ru.nsu.issuetracker.workflow.service;
+
+import java.util.List;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.project.api.InitialWorkflow;
+import ru.nsu.issuetracker.workflow.entity.Workflow;
+import ru.nsu.issuetracker.workflow.entity.WorkflowColumn;
+import ru.nsu.issuetracker.workflow.entity.WorkflowTransition;
+import ru.nsu.issuetracker.workflow.repository.WorkflowColumnRepository;
+import ru.nsu.issuetracker.workflow.repository.WorkflowRepository;
+import ru.nsu.issuetracker.workflow.repository.WorkflowTransitionRepository;
+
+@Service
+@Transactional(propagation = Propagation.MANDATORY)
+public class WorkflowService implements InitialWorkflow {
+    private final WorkflowRepository workflows;
+    private final WorkflowColumnRepository columns;
+    private final WorkflowTransitionRepository transitions;
+
+    public WorkflowService(WorkflowRepository workflows, WorkflowColumnRepository columns,
+            WorkflowTransitionRepository transitions) {
+        this.workflows = workflows;
+        this.columns = columns;
+        this.transitions = transitions;
+    }
+
+    @Override
+    public void createForProject(UUID projectId) {
+        var workflowId = UUID.randomUUID();
+        var start = new WorkflowColumn(UUID.randomUUID(), workflowId, "Запланировано", 0);
+        var progress = new WorkflowColumn(UUID.randomUUID(), workflowId, "В работе", 1);
+        var done = new WorkflowColumn(UUID.randomUUID(), workflowId, "Завершено", 2);
+        workflows.save(new Workflow(workflowId, projectId, start.id()));
+        columns.saveAll(List.of(start, progress, done));
+        transitions.saveAll(List.of(
+                new WorkflowTransition(UUID.randomUUID(), workflowId, start.id(), progress.id(), "FORWARD"),
+                new WorkflowTransition(UUID.randomUUID(), workflowId, progress.id(), done.id(), "FORWARD")));
+    }
+}
