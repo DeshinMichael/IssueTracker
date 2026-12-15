@@ -12,7 +12,7 @@ import ru.nsu.issuetracker.history.recording.service.HistoryService;
 import ru.nsu.issuetracker.project.membership.entity.ProjectMemberId;
 import ru.nsu.issuetracker.project.membership.repository.ProjectMemberRepository;
 import ru.nsu.issuetracker.project.permission.service.ProjectAccessService;
-import ru.nsu.issuetracker.security.CurrentUser;
+import ru.nsu.issuetracker.security.api.CurrentActor;
 import ru.nsu.issuetracker.task.management.dto.CreateTaskRequest;
 import ru.nsu.issuetracker.task.management.dto.MoveTaskRequest;
 import ru.nsu.issuetracker.task.management.dto.TaskDetails;
@@ -29,14 +29,14 @@ public class TaskService {
     private final ProjectAccessService access;
     private final WorkflowRepository workflows;
     private final ProjectMemberRepository members;
-    private final CurrentUser currentUser;
+    private final CurrentActor currentUser;
     private final TaskReadService read;
     private final WorkflowColumnRepository columns;
     private final WorkflowTransitionRepository transitions;
     private final HistoryService history;
 
     public TaskService(TaskRepository tasks, ProjectAccessService access, WorkflowRepository workflows,
-            ProjectMemberRepository members, CurrentUser currentUser, TaskReadService read,
+            ProjectMemberRepository members, CurrentActor currentUser, TaskReadService read,
             WorkflowColumnRepository columns, WorkflowTransitionRepository transitions, HistoryService history) {
         this.tasks = tasks;
         this.access = access;

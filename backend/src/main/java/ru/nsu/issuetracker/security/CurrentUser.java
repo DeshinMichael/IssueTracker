@@ -4,9 +4,11 @@ import java.util.UUID;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import ru.nsu.issuetracker.security.api.CurrentActor;
 
 @Component
-public class CurrentUser {
+public class CurrentUser implements CurrentActor {
+    @Override
     public UUID id() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !authentication.isAuthenticated()

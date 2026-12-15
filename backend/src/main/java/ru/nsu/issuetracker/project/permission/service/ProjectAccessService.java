@@ -8,15 +8,15 @@ import org.springframework.transaction.annotation.Transactional;
 import ru.nsu.issuetracker.project.management.exception.ProjectNotFoundException;
 import ru.nsu.issuetracker.project.management.repository.ProjectAccess;
 import ru.nsu.issuetracker.project.management.repository.ProjectRepository;
-import ru.nsu.issuetracker.security.CurrentUser;
+import ru.nsu.issuetracker.security.api.CurrentActor;
 
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
 public class ProjectAccessService {
     private final ProjectRepository projects;
-    private final CurrentUser currentUser;
+    private final CurrentActor currentUser;
 
-    public ProjectAccessService(ProjectRepository projects, CurrentUser currentUser) {
+    public ProjectAccessService(ProjectRepository projects, CurrentActor currentUser) {
         this.projects = projects;
         this.currentUser = currentUser;
     }

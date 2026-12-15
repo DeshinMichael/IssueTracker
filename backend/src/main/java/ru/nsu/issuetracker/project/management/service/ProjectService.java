@@ -18,7 +18,7 @@ import ru.nsu.issuetracker.project.role.entity.ProjectRole;
 import ru.nsu.issuetracker.project.membership.repository.ProjectMemberRepository;
 import ru.nsu.issuetracker.project.management.repository.ProjectRepository;
 import ru.nsu.issuetracker.project.role.repository.ProjectRoleRepository;
-import ru.nsu.issuetracker.security.CurrentUser;
+import ru.nsu.issuetracker.security.api.CurrentActor;
 import ru.nsu.issuetracker.workflow.entity.Workflow;
 import ru.nsu.issuetracker.workflow.entity.WorkflowColumn;
 import ru.nsu.issuetracker.workflow.entity.WorkflowTransition;
@@ -34,12 +34,12 @@ public class ProjectService {
     private final WorkflowTransitionRepository transitions;
     private final ProjectRoleRepository roles;
     private final ProjectMemberRepository members;
-    private final CurrentUser currentUser;
+    private final CurrentActor currentUser;
     private final HistoryService history;
 
     public ProjectService(ProjectRepository projects, WorkflowRepository workflows,
             WorkflowColumnRepository columns, WorkflowTransitionRepository transitions,
-            ProjectRoleRepository roles, ProjectMemberRepository members, CurrentUser currentUser, HistoryService history) {
+            ProjectRoleRepository roles, ProjectMemberRepository members, CurrentActor currentUser, HistoryService history) {
         this.projects = projects;
         this.workflows = workflows;
         this.columns = columns;

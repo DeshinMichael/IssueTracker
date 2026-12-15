@@ -11,7 +11,7 @@ import ru.nsu.issuetracker.history.model.ActivityEvent;
 import ru.nsu.issuetracker.history.model.EventType;
 import ru.nsu.issuetracker.history.model.FieldChange;
 import ru.nsu.issuetracker.history.recording.repository.HistoryRepository;
-import ru.nsu.issuetracker.security.CurrentUser;
+import ru.nsu.issuetracker.security.api.CurrentActor;
 import ru.nsu.issuetracker.user.repository.UserRepository;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -19,11 +19,11 @@ import tools.jackson.databind.json.JsonMapper;
 @Transactional(propagation = Propagation.MANDATORY)
 public class HistoryService {
     private final HistoryRepository events;
-    private final CurrentUser currentUser;
+    private final CurrentActor currentUser;
     private final UserRepository users;
     private final JsonMapper json;
 
-    public HistoryService(HistoryRepository events, CurrentUser currentUser, UserRepository users, JsonMapper json) {
+    public HistoryService(HistoryRepository events, CurrentActor currentUser, UserRepository users, JsonMapper json) {
         this.events = events;
         this.currentUser = currentUser;
         this.users = users;
