@@ -45,7 +45,7 @@ public class ProjectService {
         var input = request.normalized();
         var userId = currentUser.id();
         var project = projects.save(new Project(UUID.randomUUID(), input.name(), input.description(),
-                "BASIC", Instant.now().truncatedTo(ChronoUnit.MICROS)));
+                Instant.now().truncatedTo(ChronoUnit.MICROS)));
         workflows.createForProject(project.id());
         var role = roles.save(new ProjectRole(UUID.randomUUID(), project.id(), "Создатель", true));
         members.save(new ProjectMember(new ProjectMemberId(project.id(), userId), role.id()));

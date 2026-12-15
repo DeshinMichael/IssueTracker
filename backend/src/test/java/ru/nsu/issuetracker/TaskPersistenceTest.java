@@ -65,7 +65,7 @@ class TaskPersistenceTest extends PostgresTestSupport {
         var graph = new Graph(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         var role = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, display_name) VALUES (?, 'Member')", graph.user());
-        jdbc.update("INSERT INTO projects (id, name, board_type) VALUES (?, 'Tasks', 'BASIC')", graph.project());
+        jdbc.update("INSERT INTO projects (id, name) VALUES (?, 'Tasks')", graph.project());
         jdbc.update("INSERT INTO workflows VALUES (?, ?, ?)", graph.workflow(), graph.project(), graph.column());
         jdbc.update("INSERT INTO workflow_columns VALUES (?, ?, 'Start', 0)", graph.column(), graph.workflow());
         jdbc.update("INSERT INTO roles VALUES (?, ?, 'Creator', true)", role, graph.project());

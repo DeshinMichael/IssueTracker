@@ -90,7 +90,7 @@ class SchemaTest extends PostgresTestSupport {
         var transaction = new org.springframework.transaction.support.TransactionTemplate(
                 new org.springframework.jdbc.support.JdbcTransactionManager(jdbc.getDataSource()));
         assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
-            jdbc.update("INSERT INTO projects (id, name, board_type) VALUES (?, 'Rollback', 'BASIC')", project);
+            jdbc.update("INSERT INTO projects (id, name) VALUES (?, 'Rollback')", project);
             jdbc.update("INSERT INTO workflows VALUES (?, ?, ?)", UUID.randomUUID(), project, UUID.randomUUID());
             jdbc.execute("SET CONSTRAINTS ALL IMMEDIATE");
         })).isInstanceOf(DataIntegrityViolationException.class);
@@ -100,7 +100,7 @@ class SchemaTest extends PostgresTestSupport {
 
     private Graph createGraph() {
         var graph = new Graph(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
-        jdbc.update("INSERT INTO projects (id, name, board_type) VALUES (?, 'Test', 'BASIC')", graph.project());
+        jdbc.update("INSERT INTO projects (id, name) VALUES (?, 'Test')", graph.project());
         jdbc.update("INSERT INTO workflows VALUES (?, ?, ?)", graph.workflow(), graph.project(), graph.start());
         jdbc.update("INSERT INTO workflow_columns VALUES (?, ?, 'Start', 0)", graph.start(), graph.workflow());
         return graph;

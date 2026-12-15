@@ -19,19 +19,15 @@ public class Project {
     @Column(length = 2000)
     private String description;
 
-    @Column(nullable = false, length = 20)
-    private String boardType;
-
     @Column(nullable = false)
     private Instant createdAt;
 
     protected Project() { }
 
-    public Project(UUID id, String name, String description, String boardType, Instant createdAt) {
+    public Project(UUID id, String name, String description, Instant createdAt) {
         this.id = id;
         this.name = name;
         this.description = description;
-        this.boardType = boardType;
         this.createdAt = createdAt;
     }
 
@@ -45,10 +41,6 @@ public class Project {
 
     public String description() {
         return description;
-    }
-
-    public String boardType() {
-        return boardType;
     }
 
     public Instant createdAt() {
