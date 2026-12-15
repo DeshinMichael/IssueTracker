@@ -12,8 +12,7 @@ import ru.nsu.issuetracker.history.recording.service.HistoryService;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
-import ru.nsu.issuetracker.project.membership.entity.ProjectMemberId;
-import ru.nsu.issuetracker.project.membership.repository.ProjectMemberRepository;
+import ru.nsu.issuetracker.project.api.ProjectMembers;
 import ru.nsu.issuetracker.security.api.CurrentActor;
 import ru.nsu.issuetracker.task.management.dto.CreateTaskRequest;
 import ru.nsu.issuetracker.task.management.dto.MoveTaskRequest;
@@ -30,7 +29,7 @@ public class TaskService {
     private final TaskRepository tasks;
     private final ProjectAccess access;
     private final WorkflowRepository workflows;
-    private final ProjectMemberRepository members;
+    private final ProjectMembers members;
     private final CurrentActor currentUser;
     private final TaskReadService read;
     private final WorkflowColumnRepository columns;
@@ -38,7 +37,7 @@ public class TaskService {
     private final HistoryService history;
 
     public TaskService(TaskRepository tasks, ProjectAccess access, WorkflowRepository workflows,
-            ProjectMemberRepository members, CurrentActor currentUser, TaskReadService read,
+            ProjectMembers members, CurrentActor currentUser, TaskReadService read,
             WorkflowColumnRepository columns, WorkflowTransitionRepository transitions, HistoryService history) {
         this.tasks = tasks;
         this.access = access;
@@ -55,8 +54,7 @@ public class TaskService {
     public TaskDetails create(UUID projectId, CreateTaskRequest request) {
         access.lockForChange(projectId, ProjectAction.CREATE_TASK, PermissionScope.project(projectId));
         var input = request.normalized();
-        var membershipIds = input.assigneeIds().stream().map(user -> new ProjectMemberId(projectId, user)).toList();
-        if (!membershipIds.isEmpty() && members.findAllById(membershipIds).size() != membershipIds.size()) {
+        if (!members.areMembers(projectId, input.assigneeIds())) {
             throw new TaskException(422, "ASSIGNEE_NOT_IN_PROJECT");
         }
         var workflow = workflows.findByProjectId(projectId).orElseThrow();
