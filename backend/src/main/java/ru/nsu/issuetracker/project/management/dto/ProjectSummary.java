@@ -1,0 +1,16 @@
+package ru.nsu.issuetracker.project.management.dto;
+
+import java.time.Instant;
+import java.util.UUID;
+import ru.nsu.issuetracker.project.management.entity.Project;
+import ru.nsu.issuetracker.project.role.entity.ProjectRole;
+
+public record ProjectSummary(UUID id, String name, String description,
+        Instant createdAt, UserRole currentUserRole) {
+    public static ProjectSummary from(Project project, ProjectRole role) {
+        return new ProjectSummary(project.id(), project.name(), project.description(),
+                project.createdAt(), new UserRole(role.name(), role.hasAllPermissions()));
+    }
+
+    public record UserRole(String name, boolean hasAllPermissions) { }
+}

@@ -27,8 +27,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
-import ru.nsu.issuetracker.task.entity.Task;
-import ru.nsu.issuetracker.task.service.TaskReadService;
+import ru.nsu.issuetracker.task.management.entity.Task;
+import ru.nsu.issuetracker.task.management.service.TaskReadService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
