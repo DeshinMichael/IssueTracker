@@ -14,7 +14,7 @@ import ru.nsu.issuetracker.task.management.exception.TaskException;
 import ru.nsu.issuetracker.web.ApiError;
 import ru.nsu.issuetracker.workflow.api.TransitionNotAllowedException;
 
-@RestControllerAdvice(assignableTypes = TaskController.class)
+@RestControllerAdvice(basePackages = "ru.nsu.issuetracker.task")
 public class TaskExceptionHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(TaskExceptionHandler.class);
 

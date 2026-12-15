@@ -10,21 +10,17 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import ru.nsu.issuetracker.task.management.dto.CreateTaskRequest;
 import ru.nsu.issuetracker.task.management.dto.MoveTaskRequest;
-import ru.nsu.issuetracker.task.board.dto.ProjectBoard;
 import ru.nsu.issuetracker.task.management.dto.TaskDetails;
 import ru.nsu.issuetracker.task.management.dto.TaskRequestIds;
-import ru.nsu.issuetracker.task.board.service.TaskBoardService;
 import ru.nsu.issuetracker.task.management.service.TaskService;
 
 @RestController
 @RequestMapping("/api/projects")
 public class TaskController {
     private final TaskService tasks;
-    private final TaskBoardService boards;
 
-    public TaskController(TaskService tasks, TaskBoardService boards) {
+    public TaskController(TaskService tasks) {
         this.tasks = tasks;
-        this.boards = boards;
     }
 
     @PostMapping("/{projectId}/tasks")
@@ -36,11 +32,6 @@ public class TaskController {
     @GetMapping("/{projectId}/tasks/{taskId}")
     public TaskDetails get(@PathVariable String projectId, @PathVariable String taskId) {
         return tasks.get(TaskRequestIds.parse(projectId), TaskRequestIds.parse(taskId));
-    }
-
-    @GetMapping("/{projectId}/board")
-    public ProjectBoard board(@PathVariable String projectId) {
-        return boards.board(TaskRequestIds.parse(projectId));
     }
 
     @PostMapping("/{projectId}/tasks/{taskId}/move")
