@@ -1,0 +1,65 @@
+package ru.nsu.issuetracker.project.management.service;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.history.api.HistoryWriter;
+import ru.nsu.issuetracker.history.model.EventType;
+import ru.nsu.issuetracker.project.api.InitialWorkflow;
+import ru.nsu.issuetracker.project.management.dto.CreateProjectRequest;
+import ru.nsu.issuetracker.project.management.dto.ProjectList;
+import ru.nsu.issuetracker.project.management.dto.ProjectSummary;
+import ru.nsu.issuetracker.project.management.entity.Project;
+import ru.nsu.issuetracker.project.management.repository.ProjectRepository;
+import ru.nsu.issuetracker.project.membership.entity.ProjectMember;
+import ru.nsu.issuetracker.project.membership.entity.ProjectMemberId;
+import ru.nsu.issuetracker.project.membership.repository.ProjectMemberRepository;
+import ru.nsu.issuetracker.project.role.entity.ProjectRole;
+import ru.nsu.issuetracker.project.role.repository.ProjectRoleRepository;
+import ru.nsu.issuetracker.security.api.CurrentActor;
+
+@Service
+public class ProjectService {
+    private final ProjectRepository projects;
+    private final InitialWorkflow workflows;
+    private final ProjectRoleRepository roles;
+    private final ProjectMemberRepository members;
+    private final CurrentActor currentUser;
+    private final HistoryWriter history;
+
+    public ProjectService(ProjectRepository projects, InitialWorkflow workflows,
+            ProjectRoleRepository roles, ProjectMemberRepository members, CurrentActor currentUser, HistoryWriter history) {
+        this.projects = projects;
+        this.workflows = workflows;
+        this.roles = roles;
+        this.members = members;
+        this.currentUser = currentUser;
+        this.history = history;
+    }
+
+    @Transactional
+    public ProjectSummary create(CreateProjectRequest request) {
+        var input = request.normalized();
+        var userId = currentUser.id();
+        var project = projects.save(new Project(UUID.randomUUID(), input.name(), input.description(),
+                Instant.now().truncatedTo(ChronoUnit.MICROS)));
+        workflows.createForProject(project.id());
+        var role = roles.save(new ProjectRole(UUID.randomUUID(), project.id(), "Создатель", true));
+        members.save(new ProjectMember(new ProjectMemberId(project.id(), userId), role.id()));
+        projects.flush();
+        history.record(EventType.PROJECT_CREATED, project.id(), project.id(), project.name(), null, List.of(
+                history.change("name", null, project.name()),
+                history.change("description", null, project.description())));
+        return ProjectSummary.from(project, role);
+    }
+
+    @Transactional(readOnly = true)
+    public ProjectList list() {
+        return new ProjectList(projects.findAccessibleProjects(currentUser.id()).stream()
+                .map(access -> ProjectSummary.from(access.project(), access.role()))
+                .toList());
+    }
+}

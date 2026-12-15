@@ -20,9 +20,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.web.context.WebApplicationContext;
-import ru.nsu.issuetracker.history.entity.EventType;
-import ru.nsu.issuetracker.history.repository.HistoryRepository;
-import ru.nsu.issuetracker.history.service.HistoryService;
+import ru.nsu.issuetracker.history.api.HistoryWriter;
+import ru.nsu.issuetracker.history.model.EventType;
+import ru.nsu.issuetracker.history.recording.repository.HistoryRepository;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -40,7 +40,7 @@ class HistoryApiTest extends PostgresTestSupport {
     @Autowired WebApplicationContext context;
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper json;
-    @Autowired HistoryService history;
+    @Autowired HistoryWriter history;
     @MockitoSpyBean HistoryRepository events;
     MockMvc mvc;
     UUID user;

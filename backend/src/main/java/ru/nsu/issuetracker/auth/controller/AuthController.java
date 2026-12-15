@@ -16,16 +16,16 @@ import ru.nsu.issuetracker.auth.dto.RegisterRequest;
 import ru.nsu.issuetracker.auth.dto.UserSummary;
 import ru.nsu.issuetracker.auth.service.AuthService;
 import ru.nsu.issuetracker.security.AuthSession;
-import ru.nsu.issuetracker.security.CurrentUser;
+import ru.nsu.issuetracker.security.api.CurrentActor;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
     private final AuthService auth;
     private final AuthSession sessions;
-    private final CurrentUser currentUser;
+    private final CurrentActor currentUser;
 
-    public AuthController(AuthService auth, AuthSession sessions, CurrentUser currentUser) {
+    public AuthController(AuthService auth, AuthSession sessions, CurrentActor currentUser) {
         this.auth = auth;
         this.sessions = sessions;
         this.currentUser = currentUser;

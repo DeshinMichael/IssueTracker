@@ -7,7 +7,13 @@ import org.springframework.data.repository.query.Param;
 import ru.nsu.issuetracker.workflow.entity.WorkflowTransition;
 
 public interface WorkflowTransitionRepository extends JpaRepository<WorkflowTransition, UUID> {
-    boolean existsByWorkflowIdAndSourceIdAndTargetId(UUID workflowId, UUID sourceId, UUID targetId);
+    @Query("""
+            select t from WorkflowTransition t join Workflow w on w.id = t.workflowId
+            where w.projectId = :projectId and t.workflowId = :workflowId
+            and t.sourceId = :sourceId and t.targetId = :targetId
+            """)
+    java.util.Optional<WorkflowTransition> findTransition(@Param("projectId") UUID projectId,
+            @Param("workflowId") UUID workflowId, @Param("sourceId") UUID sourceId, @Param("targetId") UUID targetId);
 
     @Query("""
             select t from WorkflowTransition t join WorkflowColumn c on c.id = t.sourceId

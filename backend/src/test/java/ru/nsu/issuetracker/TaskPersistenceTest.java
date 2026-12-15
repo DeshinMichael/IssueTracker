@@ -9,8 +9,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
-import ru.nsu.issuetracker.task.entity.Task;
-import ru.nsu.issuetracker.task.repository.TaskRepository;
+import ru.nsu.issuetracker.task.management.entity.Task;
+import ru.nsu.issuetracker.task.management.repository.TaskRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -65,7 +65,7 @@ class TaskPersistenceTest extends PostgresTestSupport {
         var graph = new Graph(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         var role = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, display_name) VALUES (?, 'Member')", graph.user());
-        jdbc.update("INSERT INTO projects (id, name, board_type) VALUES (?, 'Tasks', 'BASIC')", graph.project());
+        jdbc.update("INSERT INTO projects (id, name) VALUES (?, 'Tasks')", graph.project());
         jdbc.update("INSERT INTO workflows VALUES (?, ?, ?)", graph.workflow(), graph.project(), graph.column());
         jdbc.update("INSERT INTO workflow_columns VALUES (?, ?, 'Start', 0)", graph.column(), graph.workflow());
         jdbc.update("INSERT INTO roles VALUES (?, ?, 'Creator', true)", role, graph.project());

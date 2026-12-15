@@ -1,0 +1,100 @@
+package ru.nsu.issuetracker.task.management.service;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.history.api.HistoryWriter;
+import ru.nsu.issuetracker.history.model.EventType;
+import ru.nsu.issuetracker.project.api.PermissionScope;
+import ru.nsu.issuetracker.project.api.ProjectAccess;
+import ru.nsu.issuetracker.project.api.ProjectAction;
+import ru.nsu.issuetracker.project.api.ProjectMembers;
+import ru.nsu.issuetracker.security.api.CurrentActor;
+import ru.nsu.issuetracker.task.management.dto.CreateTaskRequest;
+import ru.nsu.issuetracker.task.management.dto.MoveTaskRequest;
+import ru.nsu.issuetracker.task.management.dto.TaskDetails;
+import ru.nsu.issuetracker.task.management.entity.Task;
+import ru.nsu.issuetracker.task.management.exception.TaskException;
+import ru.nsu.issuetracker.task.management.repository.TaskRepository;
+import ru.nsu.issuetracker.workflow.api.WorkflowQueries;
+
+@Service
+public class TaskService {
+    private final TaskRepository tasks;
+    private final ProjectAccess access;
+    private final WorkflowQueries workflows;
+    private final ProjectMembers members;
+    private final CurrentActor currentUser;
+    private final TaskReadService read;
+    private final HistoryWriter history;
+
+    public TaskService(TaskRepository tasks, ProjectAccess access, WorkflowQueries workflows,
+            ProjectMembers members, CurrentActor currentUser, TaskReadService read, HistoryWriter history) {
+        this.tasks = tasks;
+        this.access = access;
+        this.workflows = workflows;
+        this.members = members;
+        this.currentUser = currentUser;
+        this.read = read;
+        this.history = history;
+    }
+
+    @Transactional
+    public TaskDetails create(UUID projectId, CreateTaskRequest request) {
+        access.lockForChange(projectId, ProjectAction.CREATE_TASK, PermissionScope.project(projectId));
+        var input = request.normalized();
+        if (!members.areMembers(projectId, input.assigneeIds())) {
+            throw new TaskException(422, "ASSIGNEE_NOT_IN_PROJECT");
+        }
+        var column = workflows.initialColumn(projectId);
+        var task = new Task(UUID.randomUUID(), projectId, column.workflowId(), column.id(), currentUser.id(),
+                input.title(), input.description(), input.priority(), input.dueDate(),
+                tasks.nextPosition(column.id()), Instant.now().truncatedTo(ChronoUnit.MICROS),
+                input.assigneeIds(), input.tags());
+        var details = read.details(tasks.saveAndFlush(task));
+        history.record(EventType.TASK_CREATED, projectId, task.id(), task.title(), task.id(), List.of(
+                history.change("title", null, details.title()),
+                history.change("description", null, details.description()),
+                history.change("priority", null, details.priority()),
+                history.change("assignees", null, details.assignees()),
+                history.change("tags", null, details.tags()),
+                history.change("dueDate", null, details.dueDate()),
+                history.change("column", null, Map.of("id", column.id(), "name", column.name()))));
+        return details;
+    }
+
+    @Transactional(readOnly = true)
+    public TaskDetails get(UUID projectId, UUID taskId) {
+        access.require(projectId, ProjectAction.VIEW_TASK, PermissionScope.task(projectId, taskId));
+        var task = tasks.findByIdAndProjectId(taskId, projectId)
+                .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
+        return read.details(task);
+    }
+
+    @Transactional
+    public TaskDetails move(UUID projectId, UUID taskId, MoveTaskRequest request) {
+        access.lockForChange(projectId, ProjectAction.MOVE_TASK, PermissionScope.project(projectId));
+        var input = request.normalized();
+        var task = tasks.findByIdAndProjectId(taskId, projectId)
+                .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
+        var source = workflows.column(task.workflowId(), input.expectedColumnId())
+                .orElseThrow(() -> new TaskException(404, "COLUMN_NOT_FOUND"));
+        var target = workflows.column(task.workflowId(), input.targetColumnId())
+                .orElseThrow(() -> new TaskException(404, "COLUMN_NOT_FOUND"));
+        if (!task.columnId().equals(input.expectedColumnId())) {
+            throw new TaskException(409, "CONFLICT_STATE");
+        }
+        var transition = workflows.requireTransition(projectId, task.workflowId(), source.id(), target.id());
+        task.moveTo(transition.targetId(), tasks.nextPosition(transition.targetId()),
+                Instant.now().truncatedTo(ChronoUnit.MICROS));
+        tasks.flush();
+        history.record(EventType.TASK_MOVED, projectId, task.id(), task.title(), task.id(), List.of(
+                history.change("column", Map.of("id", source.id(), "name", source.name()),
+                        Map.of("id", target.id(), "name", target.name()))));
+        return read.details(task);
+    }
+}

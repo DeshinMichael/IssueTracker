@@ -27,8 +27,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
-import ru.nsu.issuetracker.task.entity.Task;
-import ru.nsu.issuetracker.task.service.TaskReadService;
+import ru.nsu.issuetracker.task.management.entity.Task;
+import ru.nsu.issuetracker.task.management.service.TaskReadService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -195,6 +195,7 @@ class TaskApiTest extends PostgresTestSupport {
         jdbc.update("INSERT INTO roles VALUES (?, ?, 'Restricted', false)", role, UUID.fromString(graph.project()));
         jdbc.update("INSERT INTO project_members VALUES (?, ?, ?)", UUID.fromString(graph.project()), outsider, role);
         assertError(perform(outsider, get(path(graph) + "/" + task.get("id").asString())), 403, "FORBIDDEN");
+        assertError(perform(outsider, get("/api/projects/" + graph.project() + "/board")), 403, "FORBIDDEN");
         assertError(perform(outsider, post(path(graph)).contentType("application/json").content("{\"title\":\"Denied\"}")),
                 403, "FORBIDDEN");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tasks", Long.class)).isEqualTo(1);
@@ -305,6 +306,7 @@ class TaskApiTest extends PostgresTestSupport {
         assertThat(moveEventCount(task)).isZero();
         assertThat(move(user, graph, task, graph.start(), graph.progress()).getStatus()).isEqualTo(200);
         before = row(task);
+        assertError(move(user, graph, task, graph.start(), other.done()), 404, "COLUMN_NOT_FOUND");
         assertError(move(user, graph, task, graph.start(), graph.done()), 409, "CONFLICT_STATE");
         assertThat(row(task)).isEqualTo(before);
         assertThat(moveEventCount(task)).isEqualTo(1);

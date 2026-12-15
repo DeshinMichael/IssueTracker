@@ -9,10 +9,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
-import ru.nsu.issuetracker.history.entity.ActivityEvent;
-import ru.nsu.issuetracker.history.entity.EventType;
-import ru.nsu.issuetracker.history.entity.FieldChange;
-import ru.nsu.issuetracker.history.repository.HistoryRepository;
+import ru.nsu.issuetracker.history.model.ActivityEvent;
+import ru.nsu.issuetracker.history.model.EventType;
+import ru.nsu.issuetracker.history.model.FieldChange;
+import ru.nsu.issuetracker.history.recording.repository.HistoryRepository;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
