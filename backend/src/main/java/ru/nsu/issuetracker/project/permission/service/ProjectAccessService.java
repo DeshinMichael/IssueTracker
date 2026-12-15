@@ -5,14 +5,18 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.project.api.PermissionScope;
+import ru.nsu.issuetracker.project.api.ProjectAccess;
+import ru.nsu.issuetracker.project.api.ProjectAction;
+import ru.nsu.issuetracker.project.api.ProjectContext;
+import ru.nsu.issuetracker.project.api.ScopeKind;
 import ru.nsu.issuetracker.project.management.exception.ProjectNotFoundException;
-import ru.nsu.issuetracker.project.management.repository.ProjectAccess;
 import ru.nsu.issuetracker.project.management.repository.ProjectRepository;
 import ru.nsu.issuetracker.security.api.CurrentActor;
 
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
-public class ProjectAccessService {
+public class ProjectAccessService implements ProjectAccess {
     private final ProjectRepository projects;
     private final CurrentActor currentUser;
 
@@ -21,17 +25,27 @@ public class ProjectAccessService {
         this.currentUser = currentUser;
     }
 
-    public ProjectAccess requireFullAccess(UUID projectId) {
+    @Override
+    public ProjectContext require(UUID projectId, ProjectAction action, PermissionScope scope) {
         var access = projects.findAccessibleProject(projectId, currentUser.id())
                 .orElseThrow(ProjectNotFoundException::new);
-        if (!access.role().hasAllPermissions()) {
+        var expectedKind = switch (action) {
+            case VIEW_TASK -> ScopeKind.TASK;
+            case VIEW_BOARD, CREATE_TASK, MOVE_TASK -> ScopeKind.PROJECT;
+        };
+        if (!access.role().hasAllPermissions() || !projectId.equals(scope.projectId())
+                || scope.kind() != expectedKind || scope.resourceId() == null
+                || (expectedKind == ScopeKind.PROJECT && !projectId.equals(scope.resourceId()))) {
             throw new AccessDeniedException("Action is not granted");
         }
-        return access;
+        var project = access.project();
+        return new ProjectContext(project.id(), project.name(), project.description(), project.createdAt(),
+                access.role().name(), access.role().hasAllPermissions());
     }
 
-    public ProjectAccess lockForChange(UUID projectId) {
+    @Override
+    public ProjectContext lockForChange(UUID projectId, ProjectAction action, PermissionScope scope) {
         projects.lockAccessibleProject(projectId, currentUser.id()).orElseThrow(ProjectNotFoundException::new);
-        return requireFullAccess(projectId);
+        return require(projectId, action, scope);
     }
 }

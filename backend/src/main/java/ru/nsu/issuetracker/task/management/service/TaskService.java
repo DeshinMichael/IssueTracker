@@ -9,9 +9,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.nsu.issuetracker.history.model.EventType;
 import ru.nsu.issuetracker.history.recording.service.HistoryService;
+import ru.nsu.issuetracker.project.api.PermissionScope;
+import ru.nsu.issuetracker.project.api.ProjectAccess;
+import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.membership.entity.ProjectMemberId;
 import ru.nsu.issuetracker.project.membership.repository.ProjectMemberRepository;
-import ru.nsu.issuetracker.project.permission.service.ProjectAccessService;
 import ru.nsu.issuetracker.security.api.CurrentActor;
 import ru.nsu.issuetracker.task.management.dto.CreateTaskRequest;
 import ru.nsu.issuetracker.task.management.dto.MoveTaskRequest;
@@ -19,14 +21,14 @@ import ru.nsu.issuetracker.task.management.dto.TaskDetails;
 import ru.nsu.issuetracker.task.management.entity.Task;
 import ru.nsu.issuetracker.task.management.exception.TaskException;
 import ru.nsu.issuetracker.task.management.repository.TaskRepository;
-import ru.nsu.issuetracker.workflow.repository.WorkflowRepository;
 import ru.nsu.issuetracker.workflow.repository.WorkflowColumnRepository;
+import ru.nsu.issuetracker.workflow.repository.WorkflowRepository;
 import ru.nsu.issuetracker.workflow.repository.WorkflowTransitionRepository;
 
 @Service
 public class TaskService {
     private final TaskRepository tasks;
-    private final ProjectAccessService access;
+    private final ProjectAccess access;
     private final WorkflowRepository workflows;
     private final ProjectMemberRepository members;
     private final CurrentActor currentUser;
@@ -35,7 +37,7 @@ public class TaskService {
     private final WorkflowTransitionRepository transitions;
     private final HistoryService history;
 
-    public TaskService(TaskRepository tasks, ProjectAccessService access, WorkflowRepository workflows,
+    public TaskService(TaskRepository tasks, ProjectAccess access, WorkflowRepository workflows,
             ProjectMemberRepository members, CurrentActor currentUser, TaskReadService read,
             WorkflowColumnRepository columns, WorkflowTransitionRepository transitions, HistoryService history) {
         this.tasks = tasks;
@@ -51,7 +53,7 @@ public class TaskService {
 
     @Transactional
     public TaskDetails create(UUID projectId, CreateTaskRequest request) {
-        access.lockForChange(projectId);
+        access.lockForChange(projectId, ProjectAction.CREATE_TASK, PermissionScope.project(projectId));
         var input = request.normalized();
         var membershipIds = input.assigneeIds().stream().map(user -> new ProjectMemberId(projectId, user)).toList();
         if (!membershipIds.isEmpty() && members.findAllById(membershipIds).size() != membershipIds.size()) {
@@ -77,7 +79,7 @@ public class TaskService {
 
     @Transactional(readOnly = true)
     public TaskDetails get(UUID projectId, UUID taskId) {
-        access.requireFullAccess(projectId);
+        access.require(projectId, ProjectAction.VIEW_TASK, PermissionScope.task(projectId, taskId));
         var task = tasks.findByIdAndProjectId(taskId, projectId)
                 .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
         return read.details(task);
@@ -85,7 +87,7 @@ public class TaskService {
 
     @Transactional
     public TaskDetails move(UUID projectId, UUID taskId, MoveTaskRequest request) {
-        access.lockForChange(projectId);
+        access.lockForChange(projectId, ProjectAction.MOVE_TASK, PermissionScope.project(projectId));
         var input = request.normalized();
         var task = tasks.findByIdAndProjectId(taskId, projectId)
                 .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
