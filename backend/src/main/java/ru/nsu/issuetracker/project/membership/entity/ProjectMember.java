@@ -35,6 +35,10 @@ public class ProjectMember {
         return joinedAt;
     }
 
+    public void assignRole(UUID roleId) {
+        this.roleId = roleId;
+    }
+
     public UUID roleId() {
         return roleId;
     }

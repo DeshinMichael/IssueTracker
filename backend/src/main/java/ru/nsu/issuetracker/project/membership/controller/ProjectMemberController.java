@@ -3,7 +3,9 @@ package ru.nsu.issuetracker.project.membership.controller;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import ru.nsu.issuetracker.project.membership.dto.MemberDetails;
@@ -23,5 +25,12 @@ public class ProjectMemberController {
         return new MemberList(service.list(projectId));
     }
 
+    @PatchMapping("/{userId}")
+    public MemberDetails assign(@PathVariable UUID projectId, @PathVariable UUID userId,
+            @RequestBody AssignRoleRequest request) {
+        return service.assign(projectId, userId, request.roleId());
+    }
+
+    public record AssignRoleRequest(UUID roleId) { }
     public record MemberList(List<MemberDetails> items) { }
 }

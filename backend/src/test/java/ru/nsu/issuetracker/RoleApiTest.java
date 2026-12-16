@@ -21,6 +21,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 @SpringBootTest(properties = {"spring.docker.compose.enabled=false", "issuetracker.local.enabled=false"})
@@ -73,6 +74,23 @@ class RoleApiTest extends PostgresTestSupport {
         for (var route : List.of("/roles", "/members")) {
             assertThat(request(outsider, get(path + route), 404).get("code").asString()).isEqualTo("PROJECT_NOT_FOUND");
         }
+    }
+
+    @Test
+    void transfersAdministrationAndProtectsLastAdmin() throws Exception {
+        assertThat(assign(member, member, adminRole, 403).get("code").asString()).isEqualTo("FORBIDDEN");
+        assertThat(assign(admin, admin, memberRole, 409).get("code").asString()).isEqualTo("LAST_PROJECT_ADMIN");
+        assertThat(assign(admin, member, adminRole, 200).get("role").get("hasAllPermissions").asBoolean()).isTrue();
+        assign(member, admin, memberRole, 200);
+        assign(admin, admin, adminRole, 403);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM activity_events WHERE project_id = ? AND event_type = 'MEMBER_ROLE_CHANGED'
+                """, Long.class, project)).isEqualTo(2);
+    }
+
+    private JsonNode assign(UUID actor, UUID target, UUID role, int status) throws Exception {
+        return request(actor, patch(path + "/members/" + target).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("roleId", role))), status);
     }
 
     private UUID user() {

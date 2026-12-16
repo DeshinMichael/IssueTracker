@@ -11,14 +11,27 @@ import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.membership.dto.MemberDetails;
 import ru.nsu.issuetracker.project.membership.repository.ProjectMemberRepository;
+import ru.nsu.issuetracker.history.api.HistoryWriter;
+import ru.nsu.issuetracker.history.model.EventType;
 import ru.nsu.issuetracker.project.api.ProjectMembers;
+import ru.nsu.issuetracker.project.management.exception.ProjectRoleException;
+import ru.nsu.issuetracker.project.management.exception.ProjectValidationException;
+import ru.nsu.issuetracker.project.role.entity.ProjectRole;
+import ru.nsu.issuetracker.project.role.repository.ProjectRoleRepository;
+import ru.nsu.issuetracker.web.ApiError;
 
 @Service
 public class ProjectMemberService implements ProjectMembers {
     private final ProjectMemberRepository members;
     private final ProjectAccess access;
 
-    public ProjectMemberService(ProjectMemberRepository members, ProjectAccess access) {
+    private final ProjectRoleRepository roles;
+    private final HistoryWriter history;
+
+    public ProjectMemberService(ProjectMemberRepository members, ProjectAccess access,
+            ProjectRoleRepository roles, HistoryWriter history) {
+        this.roles = roles;
+        this.history = history;
         this.members = members;
         this.access = access;
     }
@@ -27,6 +40,38 @@ public class ProjectMemberService implements ProjectMembers {
     public List<MemberDetails> list(UUID projectId) {
         access.require(projectId, ProjectAction.VIEW_MEMBERS, PermissionScope.project(projectId));
         return members.listMembers(projectId).stream().map(row -> MemberDetails.from(row, row.role())).toList();
+    }
+
+    @Transactional
+    public MemberDetails assign(UUID projectId, UUID userId, UUID roleId) {
+        access.lockForChange(projectId, ProjectAction.MANAGE_PROJECT_PERMISSIONS, PermissionScope.project(projectId));
+        if (roleId == null) {
+            throw new ProjectValidationException(List.of(new ApiError.FieldError("roleId", "REQUIRED", "Укажите роль")));
+        }
+        var role = roles.findByProjectIdAndId(projectId, roleId)
+                .orElseThrow(() -> new ProjectRoleException(404, "ROLE_NOT_FOUND", "Роль не найдена"));
+        return assignMembers(role, Set.of(userId)).getFirst();
+    }
+
+    private List<MemberDetails> assignMembers(ProjectRole role, Set<UUID> userIds) {
+        var projectId = role.projectId();
+        var rows = members.findMembers(projectId, userIds);
+        if (rows.size() != userIds.size()) {
+            throw new ProjectRoleException(404, "MEMBER_NOT_FOUND", "Участник не найден");
+        }
+        long demotions = rows.stream().filter(row -> row.role().hasAllPermissions()).count();
+        if (!role.hasAllPermissions() && demotions > 0 && demotions >= members.countAdmins(projectId)) {
+            throw new ProjectRoleException(409, "LAST_PROJECT_ADMIN", "В проекте должен остаться администратор");
+        }
+        for (var row : rows) {
+            if (!row.role().id().equals(role.id())) {
+                row.member().assignRole(role.id());
+                history.record(EventType.MEMBER_ROLE_CHANGED, projectId, row.member().id().userId(), row.name(), null,
+                        List.of(history.change("roleId", row.role().id(), role.id()),
+                                history.change("roleName", row.role().name(), role.name())));
+            }
+        }
+        return rows.stream().map(row -> MemberDetails.from(row, role)).toList();
     }
 
     @Override
