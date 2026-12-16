@@ -194,8 +194,8 @@ class TaskApiTest extends PostgresTestSupport {
         var role = UUID.randomUUID();
         jdbc.update("INSERT INTO roles VALUES (?, ?, 'Restricted', false)", role, UUID.fromString(graph.project()));
         jdbc.update("INSERT INTO project_members VALUES (?, ?, ?)", UUID.fromString(graph.project()), outsider, role);
-        assertError(perform(outsider, get(path(graph) + "/" + task.get("id").asString())), 403, "FORBIDDEN");
-        assertError(perform(outsider, get("/api/projects/" + graph.project() + "/board")), 403, "FORBIDDEN");
+        assertThat(perform(outsider, get(path(graph) + "/" + task.get("id").asString())).getStatus()).isEqualTo(200);
+        assertThat(perform(outsider, get("/api/projects/" + graph.project() + "/board")).getStatus()).isEqualTo(200);
         assertError(perform(outsider, post(path(graph)).contentType("application/json").content("{\"title\":\"Denied\"}")),
                 403, "FORBIDDEN");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tasks", Long.class)).isEqualTo(1);

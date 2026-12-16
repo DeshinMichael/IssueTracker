@@ -11,9 +11,10 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import ru.nsu.issuetracker.project.management.exception.ProjectNotFoundException;
 import ru.nsu.issuetracker.project.management.exception.ProjectValidationException;
+import ru.nsu.issuetracker.project.management.exception.ProjectRoleException;
 import ru.nsu.issuetracker.web.ApiError;
 
-@RestControllerAdvice(assignableTypes = ProjectController.class)
+@RestControllerAdvice(basePackages = "ru.nsu.issuetracker.project")
 public class ProjectExceptionHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(ProjectExceptionHandler.class);
 
@@ -24,10 +25,16 @@ public class ProjectExceptionHandler {
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
             HttpMediaTypeNotSupportedException.class})
     ResponseEntity<ApiError> invalidRequest() {
         return ResponseEntity.badRequest().body(new ApiError(
                 "INVALID_REQUEST", "Некорректный запрос", List.of()));
+    }
+
+    @ExceptionHandler(ProjectRoleException.class)
+    ResponseEntity<ApiError> roleError(ProjectRoleException error) {
+        return ResponseEntity.status(error.status()).body(error.error());
     }
 
     @ExceptionHandler(ProjectNotFoundException.class)

@@ -26,6 +26,14 @@ class UserMigrationTest extends PostgresTestSupport {
         jdbc.update("INSERT INTO roles VALUES (?, ?, 'Creator', true)", role, project);
         jdbc.update("INSERT INTO project_members VALUES (?, ?, ?)", project, user, role);
         config.target("latest").load().migrate();
+        assertThat(jdbc.queryForObject("""
+                SELECT r.name FROM project_members m JOIN roles r ON r.id = m.role_id
+                WHERE m.project_id = ? AND m.role_id = ? AND r.is_system AND r.has_all_permissions
+                    AND m.joined_at IS NOT NULL
+                """, String.class, project, role)).isEqualTo("Администратор");
+        assertThat(jdbc.queryForObject("""
+                SELECT name FROM roles WHERE project_id = ? AND is_system AND NOT has_all_permissions
+                """, String.class, project)).isEqualTo("Участник");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_events", Long.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT display_name FROM users WHERE id = ?", String.class, user))
                 .isEqualTo("Existing");

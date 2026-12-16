@@ -4,4 +4,4 @@ import java.time.Instant;
 import java.util.UUID;
 
 public record ProjectContext(UUID projectId, String projectName, String description, Instant createdAt,
-        String roleName, boolean hasAllPermissions) { }
+        UUID roleId, String roleName, boolean hasAllPermissions) { }
