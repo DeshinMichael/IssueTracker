@@ -21,13 +21,34 @@ public class ProjectRole {
     @Column(nullable = false)
     private boolean hasAllPermissions;
 
+    @Column(length = 500)
+    private String description;
+
+    @Column(nullable = false)
+    private boolean isSystem;
+
     protected ProjectRole() { }
 
     public ProjectRole(UUID id, UUID projectId, String name, boolean hasAllPermissions) {
+        this(id, projectId, name, null, true, hasAllPermissions);
+    }
+
+    public ProjectRole(UUID id, UUID projectId, String name, String description, boolean isSystem,
+            boolean hasAllPermissions) {
+        this.description = description;
+        this.isSystem = isSystem;
         this.id = id;
         this.projectId = projectId;
         this.name = name;
         this.hasAllPermissions = hasAllPermissions;
+    }
+
+    public boolean isSystem() {
+        return isSystem;
+    }
+
+    public String description() {
+        return description;
     }
 
     public UUID id() {
