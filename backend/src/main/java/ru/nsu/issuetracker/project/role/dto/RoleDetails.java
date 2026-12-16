@@ -9,10 +9,12 @@ public record RoleDetails(UUID id, String name, String description, boolean isSy
         Map<String, RuleGroup> permissions) {
     public record RuleGroup(List<?> rules) { }
 
+    private static final RuleGroup EMPTY = new RuleGroup(List.of());
+    static final Map<String, RuleGroup> EMPTY_PERMISSIONS = Map.of("projectAndMembers", EMPTY,
+            "workflow", EMPTY, "commentsAndHistory", EMPTY, "tasks", EMPTY, "projectAccess", EMPTY);
+
     public static RoleDetails from(ProjectRole role) {
-        var empty = new RuleGroup(List.of());
         return new RoleDetails(role.id(), role.name(), role.description(), role.isSystem(), role.hasAllPermissions(),
-                Map.of("projectAndMembers", empty, "workflow", empty, "commentsAndHistory", empty,
-                        "tasks", empty, "projectAccess", empty));
+                EMPTY_PERMISSIONS);
     }
 }

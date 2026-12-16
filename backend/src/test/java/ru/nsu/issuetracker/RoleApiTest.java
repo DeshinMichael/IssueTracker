@@ -88,6 +88,32 @@ class RoleApiTest extends PostgresTestSupport {
                 """, Long.class, project)).isEqualTo(2);
     }
 
+    @Test
+    void createsOrdinaryRoleAndAssignsItAtomically() throws Exception {
+        var role = createRole(Map.of("name", " Тестировщик ", "description", " QA ", "userIds", List.of(member),
+                "permissions", Map.of("workflow", Map.of("rules", List.of()))), 201);
+        assertThat(role.get("name").asString()).isEqualTo("Тестировщик");
+        assertThat(role.get("description").asString()).isEqualTo("QA");
+        assertThat(role.get("isSystem").asBoolean()).isFalse();
+        assertThat(role.get("hasAllPermissions").asBoolean()).isFalse();
+        assertThat(roleOf(member).toString()).isEqualTo(role.get("id").asString());
+        assertThat(createRole(Map.of("name", "тестировщик"), 409).get("code").asString())
+                .isEqualTo("ROLE_NAME_ALREADY_EXISTS");
+        createRole(Map.of("name", "Admin", "hasAllPermissions", true), 400);
+        createRole(Map.of("name", "Role", "permissions", Map.of("tasks",
+                Map.of("rules", List.of(Map.of("action", "EDIT_TASK"))))), 400);
+    }
+
+    private UUID roleOf(UUID user) {
+        return jdbc.queryForObject("SELECT role_id FROM project_members WHERE project_id = ? AND user_id = ?",
+                UUID.class, project, user);
+    }
+
+    private JsonNode createRole(Map<String, ?> fields, int status) throws Exception {
+        return request(admin, post(path + "/roles").contentType("application/json")
+                .content(json.writeValueAsString(fields)), status);
+    }
+
     private JsonNode assign(UUID actor, UUID target, UUID role, int status) throws Exception {
         return request(actor, patch(path + "/members/" + target).contentType("application/json")
                 .content(json.writeValueAsString(Map.of("roleId", role))), status);

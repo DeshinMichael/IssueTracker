@@ -1,21 +1,22 @@
 package ru.nsu.issuetracker.project.membership.service;
 
 import java.util.Collection;
-import java.util.Set;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.history.api.HistoryWriter;
+import ru.nsu.issuetracker.history.model.EventType;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
-import ru.nsu.issuetracker.project.membership.dto.MemberDetails;
-import ru.nsu.issuetracker.project.membership.repository.ProjectMemberRepository;
-import ru.nsu.issuetracker.history.api.HistoryWriter;
-import ru.nsu.issuetracker.history.model.EventType;
 import ru.nsu.issuetracker.project.api.ProjectMembers;
 import ru.nsu.issuetracker.project.management.exception.ProjectRoleException;
 import ru.nsu.issuetracker.project.management.exception.ProjectValidationException;
+import ru.nsu.issuetracker.project.membership.dto.MemberDetails;
+import ru.nsu.issuetracker.project.membership.repository.ProjectMemberRepository;
 import ru.nsu.issuetracker.project.role.entity.ProjectRole;
 import ru.nsu.issuetracker.project.role.repository.ProjectRoleRepository;
 import ru.nsu.issuetracker.web.ApiError;
@@ -24,7 +25,6 @@ import ru.nsu.issuetracker.web.ApiError;
 public class ProjectMemberService implements ProjectMembers {
     private final ProjectMemberRepository members;
     private final ProjectAccess access;
-
     private final ProjectRoleRepository roles;
     private final HistoryWriter history;
 
@@ -51,6 +51,12 @@ public class ProjectMemberService implements ProjectMembers {
         var role = roles.findByProjectIdAndId(projectId, roleId)
                 .orElseThrow(() -> new ProjectRoleException(404, "ROLE_NOT_FOUND", "Роль не найдена"));
         return assignMembers(role, Set.of(userId)).getFirst();
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void assignInitialRoles(ProjectRole role, List<UUID> userIds) {
+        access.require(role.projectId(), ProjectAction.MANAGE_PROJECT_PERMISSIONS, PermissionScope.project(role.projectId()));
+        assignMembers(role, Set.copyOf(userIds));
     }
 
     private List<MemberDetails> assignMembers(ProjectRole role, Set<UUID> userIds) {
