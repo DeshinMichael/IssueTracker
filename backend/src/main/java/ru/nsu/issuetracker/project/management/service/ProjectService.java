@@ -47,7 +47,8 @@ public class ProjectService {
         var project = projects.save(new Project(UUID.randomUUID(), input.name(), input.description(),
                 Instant.now().truncatedTo(ChronoUnit.MICROS)));
         workflows.createForProject(project.id());
-        var role = roles.save(new ProjectRole(UUID.randomUUID(), project.id(), "Создатель", true));
+        var role = roles.save(new ProjectRole(UUID.randomUUID(), project.id(), "Администратор", true));
+        roles.save(new ProjectRole(UUID.randomUUID(), project.id(), "Участник", false));
         members.save(new ProjectMember(new ProjectMemberId(project.id(), userId), role.id()));
         projects.flush();
         history.record(EventType.PROJECT_CREATED, project.id(), project.id(), project.name(), null, List.of(

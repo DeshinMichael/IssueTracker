@@ -58,7 +58,8 @@ class ProjectApiTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.name").value("Учебный проект"))
                 .andExpect(jsonPath("$.description").value("Описание"))
                 .andExpect(jsonPath("$.boardType").doesNotExist())
-                .andExpect(jsonPath("$.currentUserRole.name").value("Создатель"))
+                .andExpect(jsonPath("$.currentUserRole.name").value("Администратор"))
+                .andExpect(jsonPath("$.currentUserRole.id").isNotEmpty())
                 .andExpect(jsonPath("$.currentUserRole.hasAllPermissions").value(true))
                 .andReturn().getResponse();
         var body = json.readTree(response.getContentAsString());
@@ -137,7 +138,7 @@ class ProjectApiTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.items[0].id").value(tied.get(0)))
                 .andExpect(jsonPath("$.items[1].id").value(tied.get(1)))
                 .andExpect(jsonPath("$.items[2].id").value(older.toString()))
-                .andExpect(jsonPath("$.items[0].currentUserRole.name").value("Создатель"));
+                .andExpect(jsonPath("$.items[0].currentUserRole.name").value("Администратор"));
     }
 
     @Test

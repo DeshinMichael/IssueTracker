@@ -10,13 +10,13 @@ public record ProjectSummary(UUID id, String name, String description,
         Instant createdAt, UserRole currentUserRole) {
     public static ProjectSummary from(Project project, ProjectRole role) {
         return new ProjectSummary(project.id(), project.name(), project.description(),
-                project.createdAt(), new UserRole(role.name(), role.hasAllPermissions()));
+                project.createdAt(), new UserRole(role.id(), role.name(), role.hasAllPermissions()));
     }
 
     public static ProjectSummary from(ProjectContext context) {
         return new ProjectSummary(context.projectId(), context.projectName(), context.description(),
-                context.createdAt(), new UserRole(context.roleName(), context.hasAllPermissions()));
+                context.createdAt(), new UserRole(context.roleId(), context.roleName(), context.hasAllPermissions()));
     }
 
-    public record UserRole(String name, boolean hasAllPermissions) { }
+    public record UserRole(UUID id, String name, boolean hasAllPermissions) { }
 }

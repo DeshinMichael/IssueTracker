@@ -219,7 +219,7 @@ class AuthApiTest extends PostgresTestSupport {
     }
 
     @Test
-    void projectMembershipDoesNotGrantBoardAccessWithoutPermission() throws Exception {
+    void projectMembershipGrantsBoardAccess() throws Exception {
         var creator = new Browser();
         var member = new Browser();
         creator.register(email());
@@ -232,7 +232,7 @@ class AuthApiTest extends PostgresTestSupport {
         var role = UUID.randomUUID();
         jdbc.update("INSERT INTO roles VALUES (?, ?, 'Restricted', false)", role, project);
         jdbc.update("INSERT INTO project_members VALUES (?, ?, ?)", project, user, role);
-        assertError(member.get("/api/projects/" + project + "/board"), 403, "FORBIDDEN");
+        assertThat(member.get("/api/projects/" + project + "/board").statusCode()).isEqualTo(200);
         assertThat(creator.get("/api/projects/" + project + "/board").statusCode()).isEqualTo(200);
         member.csrf();
         assertError(member.post("/api/projects", Map.of("name", "Old API", "boardType", "BASIC")),

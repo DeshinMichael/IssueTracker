@@ -31,16 +31,21 @@ public class ProjectAccessService implements ProjectAccess {
                 .orElseThrow(ProjectNotFoundException::new);
         var expectedKind = switch (action) {
             case VIEW_TASK -> ScopeKind.TASK;
-            case VIEW_BOARD, CREATE_TASK, MOVE_TASK -> ScopeKind.PROJECT;
+            case VIEW_BOARD, VIEW_ROLES, VIEW_MEMBERS, CREATE_TASK, MOVE_TASK, CREATE_ROLE,
+                    MANAGE_PROJECT_PERMISSIONS -> ScopeKind.PROJECT;
         };
-        if (!access.role().hasAllPermissions() || !projectId.equals(scope.projectId())
+        boolean basicAccess = switch (action) {
+            case VIEW_BOARD, VIEW_TASK, VIEW_ROLES, VIEW_MEMBERS -> true;
+            default -> false;
+        };
+        if ((!basicAccess && !access.role().hasAllPermissions()) || !projectId.equals(scope.projectId())
                 || scope.kind() != expectedKind || scope.resourceId() == null
                 || (expectedKind == ScopeKind.PROJECT && !projectId.equals(scope.resourceId()))) {
             throw new AccessDeniedException("Action is not granted");
         }
         var project = access.project();
         return new ProjectContext(project.id(), project.name(), project.description(), project.createdAt(),
-                access.role().name(), access.role().hasAllPermissions());
+                access.role().id(), access.role().name(), access.role().hasAllPermissions());
     }
 
     @Override
