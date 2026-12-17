@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import ru.nsu.issuetracker.web.ApiError;
@@ -49,6 +50,13 @@ public class WorkflowController {
     public WorkflowBoard.ColumnDetails updateColumn(@PathVariable UUID projectId,
             @PathVariable UUID columnId, @RequestBody JsonNode data) {
         return editor.saveColumn(projectId, columnId, new WorkflowInput(data));
+    }
+
+    @DeleteMapping("/columns/{columnId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteColumn(@PathVariable UUID projectId, @PathVariable UUID columnId,
+            @RequestParam(required = false) String targetColumnId) {
+        editor.deleteColumn(projectId, columnId, targetColumnId == null ? null : WorkflowInput.uuid(targetColumnId));
     }
 
     @PatchMapping("/start-column")

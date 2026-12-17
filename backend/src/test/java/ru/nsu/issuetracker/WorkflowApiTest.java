@@ -140,6 +140,60 @@ class WorkflowApiTest extends PostgresTestSupport {
         return graph.get("columns").get(index).get("id").asString();
     }
 
+    @Test
+    void deletesColumnsAndMigratesTasksInOrderOnlyForAdmins() throws Exception {
+        var initial = graph();
+        var first = column(initial, 0);
+        var second = column(initial, 1);
+        var url = path + "/workflow/columns/" + first;
+        request(admin, delete(url), 422);
+        createTask("One");
+        createTask("Two");
+        send(admin, patch(path + "/workflow/start-column"), Map.of("startColumnId", second), 200);
+        createTask("Existing");
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'CONFIGURE_WORKFLOW', 'PROJECT', ?, '{}')", memberRole, project);
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'EDIT_TASK', 'COLUMN', ?, '{}')", memberRole, UUID.fromString(first));
+        request(admin, delete(url), 409);
+        request(member, delete(url).param("targetColumnId", second), 403);
+        request(admin, delete(url).param("targetColumnId", UUID.randomUUID().toString()), 404);
+        request(admin, delete(url).param("targetColumnId", second), 204);
+        assertThat(jdbc.queryForList("SELECT title FROM tasks WHERE column_id = ? ORDER BY position",
+                String.class, UUID.fromString(second))).containsExactly("Existing", "One", "Two");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_events WHERE project_id = ? AND event_type = 'TASK_MOVED'",
+                Long.class, project)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM permission_rules WHERE scope_id = ?",
+                Long.class, UUID.fromString(first))).isZero();
+        var after = graph();
+        assertThat(after.get("columns").size()).isEqualTo(2);
+        assertThat(after.get("transitions").size()).isOne();
+        assertThat(workflowEvents()).isEqualTo(2);
+    }
+
+    @Test
+    void restoresTasksRulesAndHistoryIfRemovingAColumnBreaksAReturn() throws Exception {
+        var initial = graph();
+        var middle = column(initial, 1);
+        send(admin, patch(path + "/workflow/start-column"), Map.of("startColumnId", middle), 200);
+        var task = createTask("Keep");
+        send(admin, patch(path + "/workflow/start-column"), Map.of("startColumnId", column(initial, 0)), 200);
+        send(admin, post(path + "/workflow/transitions"), Map.of("kind", "BACKWARD",
+                "sourceId", column(initial, 2), "targetId", column(initial, 0)), 201);
+        var edge = initial.get("transitions").get(0).get("id").asString();
+        send(admin, patch(path + "/workflow/transitions/" + edge), Map.of("allowedRoleIds", List.of(memberRole)), 200);
+        var before = graph();
+        request(admin, delete(path + "/workflow/columns/" + middle).param("targetColumnId", column(initial, 2)), 422);
+        assertThat(graph()).isEqualTo(before);
+        assertThat(request(admin, get(path + "/tasks/" + task.get("id").asString()), 200).get("columnId").asString())
+                .isEqualTo(middle);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_events WHERE project_id = ? AND event_type = 'TASK_MOVED'",
+                Long.class, project)).isZero();
+        assertThat(workflowEvents()).isEqualTo(4);
+    }
+
+    private JsonNode createTask(String title) throws Exception {
+        return send(admin, post(path + "/tasks"), Map.of("title", title), 201);
+    }
+
     private UUID user() {
         var id = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, display_name, email, password_hash) VALUES (?, 'User', ?, 'hash')",

@@ -10,6 +10,10 @@ import org.springframework.data.repository.query.Param;
 import ru.nsu.issuetracker.task.management.entity.Task;
 
 public interface TaskRepository extends JpaRepository<Task, UUID> {
+    boolean existsByProjectIdAndColumnId(UUID projectId, UUID columnId);
+
+    List<Task> findByProjectIdAndColumnIdOrderByPosition(UUID projectId, UUID columnId);
+
     Optional<Task> findByIdAndProjectId(UUID id, UUID projectId);
 
     @Query("select coalesce(max(t.position), -1) + 1 from Task t where t.columnId = :columnId")

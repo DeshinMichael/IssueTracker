@@ -10,6 +10,7 @@ import ru.nsu.issuetracker.history.model.FieldChange;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
+import ru.nsu.issuetracker.project.api.ProjectContext;
 import ru.nsu.issuetracker.workflow.api.WorkflowBoard;
 import ru.nsu.issuetracker.workflow.api.WorkflowException;
 import ru.nsu.issuetracker.workflow.dto.WorkflowDetails;
@@ -73,8 +74,14 @@ public class WorkflowEditor {
         finish(edit);
     }
 
-    private void configure(UUID projectId) {
-        access.require(projectId, ProjectAction.CONFIGURE_WORKFLOW, PermissionScope.project(projectId));
+    public void deleteColumn(UUID projectId, UUID id, UUID targetId) {
+        var edit = begin(projectId);
+        columns.delete(edit.workflow(), id, targetId, configure(projectId).hasAllPermissions());
+        finish(edit);
+    }
+
+    private ProjectContext configure(UUID projectId) {
+        return access.require(projectId, ProjectAction.CONFIGURE_WORKFLOW, PermissionScope.project(projectId));
     }
 
     private record Edit(Workflow workflow, String projectName, WorkflowBoard before) { }
