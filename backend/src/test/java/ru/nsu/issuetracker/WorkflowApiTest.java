@@ -3,11 +3,16 @@ package ru.nsu.issuetracker;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -261,6 +266,105 @@ class WorkflowApiTest extends PostgresTestSupport {
         return send(admin, post(path + "/workflow/batch"), Map.of("operations", operations), status);
     }
 
+    @Test
+    void serializesDuplicateEdgesAndConcurrentReorders() throws Exception {
+        var initial = graph();
+        var url = path + "/workflow/transitions";
+        var edge = json.writeValueAsString(Map.of("sourceId", column(initial, 0), "targetId", column(initial, 2)));
+        Callable<Integer> create = () -> perform(admin, post(url).contentType("application/json").content(edge)).getStatus();
+        assertThat(race(create, create)).containsExactlyInAnyOrder(201, 409);
+        var columns = path + "/workflow/columns/";
+        assertThat(race(() -> reorder(columns + column(initial, 0), 2),
+                () -> reorder(columns + column(initial, 2), 0))).containsExactly(200, 200);
+        var after = graph();
+        assertThat(after.get("columns").size()).isEqualTo(3);
+        assertThat(after.get("transitions").size()).isEqualTo(3);
+        for (int i = 0; i < 3; i++) {
+            assertThat(after.get("columns").get(i).get("position").asInt()).isEqualTo(i);
+        }
+    }
+
+    @Test
+    void serializesMoveAndTargetDeletion() throws Exception {
+        var initial = graph();
+        var task = createTask("Concurrent");
+        var target = column(initial, 1);
+        var statuses = race(() -> move(task, initial),
+                () -> perform(admin, delete(path + "/workflow/columns/" + target)).getStatus());
+        assertThat(statuses).isIn(List.of(200, 409), List.of(404, 204));
+        assertThat(graph().get("columns").size()).isEqualTo(statuses.get(0) == 200 ? 3 : 2);
+    }
+
+    @Test
+    void serializesMoveAndTransitionRemoval() throws Exception {
+        var initial = graph();
+        var task = createTask("Concurrent");
+        var edge = initial.get("transitions").get(0).get("id").asString();
+        var statuses = race(() -> move(task, initial),
+                () -> perform(admin, delete(path + "/workflow/transitions/" + edge)).getStatus());
+        assertThat(statuses).isIn(List.of(200, 204), List.of(422, 204));
+        var saved = request(admin, get(path + "/tasks/" + task.get("id").asString()), 200);
+        assertThat(saved.get("columnId").asString()).isEqualTo(column(initial, statuses.get(0) == 200 ? 1 : 0));
+    }
+
+    @Test
+    void neverLeavesOrphanedRulesWhenGrantRacesWithDeletion() throws Exception {
+        var edge = graph().get("transitions").get(0).get("id").asString();
+        var url = path + "/workflow/transitions/" + edge;
+        var grant = json.writeValueAsString(Map.of("allowedRoleIds", List.of(memberRole)));
+        var statuses = race(() -> perform(admin, patch(url).contentType("application/json").content(grant)).getStatus(),
+                () -> perform(admin, delete(url)).getStatus());
+        assertThat(statuses).isIn(List.of(200, 204), List.of(404, 204));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM permission_rules WHERE scope_id = ?",
+                Long.class, UUID.fromString(edge))).isZero();
+    }
+
+    @Test
+    void checksProjectBoundariesAndScopedDelegation() throws Exception {
+        var other = "/api/projects/" + createProject(admin).get("id").asString() + "/workflow";
+        var foreign = request(admin, get(other), 200);
+        var initial = graph();
+        var url = path + "/workflow/transitions";
+        send(admin, post(url), Map.of("sourceId", column(initial, 0), "targetId", column(foreign, 1)), 404);
+        send(admin, patch(url + "/" + foreign.get("transitions").get(0).get("id").asString()), Map.of("kind", "FORWARD"), 404);
+        var edge = initial.get("transitions").get(0).get("id").asString();
+        var otherEdge = initial.get("transitions").get(1).get("id").asString();
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'MANAGE_COLUMN_PERMISSIONS', 'COLUMN', ?, '{}')",
+                memberRole, UUID.fromString(column(initial, 0)));
+        send(member, patch(url + "/" + edge), Map.of("allowedRoleIds", List.of(memberRole)), 403);
+        send(member, patch(url + "/" + otherEdge), Map.of("allowedRoleIds", List.of()), 403);
+        send(member, patch(url + "/" + edge), Map.of("kind", "BACKWARD"), 403);
+        send(admin, patch(url + "/" + edge), Map.of("allowedRoleIds", List.of(memberRole)), 200);
+        send(member, patch(url + "/" + edge), Map.of("allowedRoleIds", List.of()), 200);
+        assertThat(graph()).isEqualTo(initial);
+    }
+
+    private int move(JsonNode task, JsonNode initial) throws Exception {
+        var data = Map.of("expectedColumnId", column(initial, 0), "targetColumnId", column(initial, 1));
+        return perform(admin, post(path + "/tasks/" + task.get("id").asString() + "/move")
+                .contentType("application/json").content(json.writeValueAsString(data))).getStatus();
+    }
+
+    private int reorder(String url, int position) throws Exception {
+        return perform(admin, patch(url).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("position", position)))).getStatus();
+    }
+
+    private List<Integer> race(Callable<Integer> first, Callable<Integer> second) throws Exception {
+        var barrier = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var a = pool.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return first.call();
+            });
+            var b = pool.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return second.call();
+            });
+            return List.of(a.get(20, TimeUnit.SECONDS), b.get(20, TimeUnit.SECONDS));
+        }
+    }
+
     private UUID user() {
         var id = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, display_name, email, password_hash) VALUES (?, 'User', ?, 'hash')",
@@ -274,10 +378,14 @@ class WorkflowApiTest extends PostgresTestSupport {
     }
 
     private JsonNode request(UUID actor, MockHttpServletRequestBuilder request, int status) throws Exception {
-        var auth = UsernamePasswordAuthenticationToken.authenticated(actor, null, List.of());
-        var response = mvc.perform(request.with(authentication(auth)).with(csrf().asHeader())).andReturn().getResponse();
+        var response = perform(actor, request);
         var body = response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         assertThat(response.getStatus()).as(body).isEqualTo(status);
         return body.isEmpty() ? null : json.readTree(body);
+    }
+
+    private MockHttpServletResponse perform(UUID actor, MockHttpServletRequestBuilder request) throws Exception {
+        var auth = UsernamePasswordAuthenticationToken.authenticated(actor, null, List.of());
+        return mvc.perform(request.with(authentication(auth)).with(csrf().asHeader())).andReturn().getResponse();
     }
 }
