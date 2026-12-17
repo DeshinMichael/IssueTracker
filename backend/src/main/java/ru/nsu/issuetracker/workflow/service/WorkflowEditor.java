@@ -1,6 +1,8 @@
 package ru.nsu.issuetracker.workflow.service;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +17,7 @@ import ru.nsu.issuetracker.workflow.api.WorkflowBoard;
 import ru.nsu.issuetracker.workflow.api.WorkflowException;
 import ru.nsu.issuetracker.workflow.dto.WorkflowDetails;
 import ru.nsu.issuetracker.workflow.dto.WorkflowInput;
+import ru.nsu.issuetracker.workflow.dto.WorkflowOperation;
 import ru.nsu.issuetracker.workflow.entity.Workflow;
 import ru.nsu.issuetracker.workflow.repository.WorkflowRepository;
 import ru.nsu.issuetracker.workflow.repository.WorkflowTransitionRepository;
@@ -78,6 +81,55 @@ public class WorkflowEditor {
         var edit = begin(projectId);
         columns.delete(edit.workflow(), id, targetId, configure(projectId).hasAllPermissions());
         finish(edit);
+    }
+
+    public WorkflowDetails batch(UUID projectId, WorkflowInput input) {
+        var edit = begin(projectId);
+        input.fields("operations");
+        var operations = input.data().path("operations");
+        if (!operations.isArray() || operations.isEmpty()) {
+            throw WorkflowException.invalid("operations", "REQUIRED");
+        }
+        var references = new HashMap<String, UUID>();
+        for (var node : operations) {
+            apply(edit.workflow(), WorkflowOperation.parse(node, references), references);
+        }
+        return finish(edit);
+    }
+
+    private void apply(Workflow workflow, WorkflowOperation operation, Map<String, UUID> references) {
+        var input = operation.input();
+        var project = workflow.projectId();
+        switch (operation.type()) {
+            case "CREATE_COLUMN" -> {
+                configure(project);
+                var created = columns.save(workflow, null, input);
+                if (operation.ref() != null) {
+                    references.put(operation.ref(), created);
+                }
+            }
+            case "UPDATE_COLUMN" -> {
+                configure(project);
+                columns.save(workflow, input.id("columnId"), operation.without("columnId"));
+            }
+            case "DELETE_COLUMN" -> {
+                input.fields("columnId", "targetColumnId");
+                var target = input.data().has("targetColumnId") ? input.id("targetColumnId") : null;
+                columns.delete(workflow, input.id("columnId"), target, configure(project).hasAllPermissions());
+            }
+            case "SET_START_COLUMN" -> {
+                configure(project);
+                columns.start(workflow, input);
+            }
+            case "CREATE_TRANSITION" -> edges.create(workflow, input);
+            case "UPDATE_TRANSITION" -> edges.update(workflow, input.id("transitionId"), operation.without("transitionId"));
+            case "DELETE_TRANSITION" -> {
+                input.fields("transitionId");
+                edges.delete(workflow, input.id("transitionId"));
+            }
+            case "CONFIGURE_RETURN" -> edges.configureReturns(workflow, input);
+            default -> throw WorkflowException.invalid("type", "UNSUPPORTED_VALUE");
+        }
     }
 
     private ProjectContext configure(UUID projectId) {

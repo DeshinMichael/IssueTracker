@@ -50,6 +50,27 @@ class TransitionEditor {
         return edge.id();
     }
 
+    void configureReturns(Workflow workflow, WorkflowInput input) {
+        configure(workflow);
+        input.fields("sourceId", "allowedRoleIds");
+        var source = columns.require(workflow, input.id("sourceId")).id();
+        var graph = new WorkflowGraph(transitions.findOrderedByWorkflowId(workflow.id()));
+        var targets = graph.predecessors(source);
+        if (targets.isEmpty()) {
+            throw WorkflowException.invalidReturn();
+        }
+        var roles = input.data().hasNonNull("allowedRoleIds") ? input.allowedRoles() : null;
+        for (var target : targets) {
+            var edge = transitions.findTransition(workflow.projectId(), workflow.id(), source, target)
+                    .orElseGet(() -> transitions.save(new WorkflowTransition(UUID.randomUUID(), workflow.id(),
+                            source, target, TransitionKind.RETURN)));
+            edge.changeKind(TransitionKind.RETURN);
+            if (roles != null) {
+                permissions.setAllowedRoles(scope(workflow, edge), roles);
+            }
+        }
+    }
+
     void update(Workflow workflow, UUID id, WorkflowInput input) {
         input.fields("kind", "allowedRoleIds");
         var edge = require(workflow, id);

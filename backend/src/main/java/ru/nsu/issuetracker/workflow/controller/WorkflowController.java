@@ -82,6 +82,11 @@ public class WorkflowController {
         editor.deleteTransition(projectId, transitionId);
     }
 
+    @PostMapping("/batch")
+    public WorkflowDetails batch(@PathVariable UUID projectId, @RequestBody JsonNode data) {
+        return editor.batch(projectId, new WorkflowInput(data));
+    }
+
     @ExceptionHandler(WorkflowException.class)
     ResponseEntity<ApiError> error(WorkflowException error) {
         return ResponseEntity.status(error.status()).body(error.error());

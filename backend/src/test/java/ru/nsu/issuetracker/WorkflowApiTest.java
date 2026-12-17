@@ -194,6 +194,73 @@ class WorkflowApiTest extends PostgresTestSupport {
         return send(admin, post(path + "/tasks"), Map.of("title", title), 201);
     }
 
+    @Test
+    void configuresReturnsUsingEarlierOperationsAndLocalReferences() throws Exception {
+        var before = graph();
+        var result = batch(200,
+                Map.of("type", "CREATE_COLUMN", "ref", "review", "data", Map.of("name", "Review")),
+                operation("UPDATE_COLUMN", Map.of("columnRef", "review", "name", "QA")),
+                operation("CREATE_TRANSITION", Map.of("sourceId", column(before, 2), "targetRef", "review")),
+                operation("SET_START_COLUMN", Map.of("startColumnRef", "review")),
+                operation("CONFIGURE_RETURN", Map.of("sourceRef", "review", "allowedRoleIds", List.of(memberRole))));
+        var source = column(result, 3);
+        assertThat(result.get("startColumnId").asString()).isEqualTo(source);
+        assertThat(result.get("columns").get(3).get("name").asString()).isEqualTo("QA");
+        assertThat(result.get("transitions").size()).isEqualTo(6);
+        for (int i = 3; i < 6; i++) {
+            var edge = result.get("transitions").get(i);
+            assertThat(edge.get("sourceId").asString()).isEqualTo(source);
+            assertThat(edge.get("kind").asString()).isEqualTo("BACKWARD");
+            assertThat(edge.get("allowedRoleIds").get(0).asString()).isEqualTo(memberRole.toString());
+        }
+        assertThat(graph()).isEqualTo(result);
+        assertThat(workflowEvents()).isOne();
+        batch(200, operation("CONFIGURE_RETURN", Map.of("sourceId", source, "allowedRoleIds", List.of(memberRole))));
+        assertThat(workflowEvents()).isOne();
+    }
+
+    @Test
+    void acceptsReplacementPathsAndRollsBackOnTheLastOperation() throws Exception {
+        var initial = graph();
+        var first = column(initial, 0);
+        var last = column(initial, 2);
+        var back = send(admin, post(path + "/workflow/transitions"),
+                Map.of("sourceId", last, "targetId", first, "kind", "BACKWARD"), 201);
+        var drop = operation("DELETE_TRANSITION", Map.of("transitionId",
+                initial.get("transitions").get(0).get("id").asString()));
+        var replace = operation("CREATE_TRANSITION", Map.of("sourceId", first, "targetId", last));
+        var after = batch(200, drop, replace);
+        assertThat(after.get("transitions").size()).isEqualTo(3);
+        batch(409, operation("UPDATE_TRANSITION", Map.of("transitionId", back.get("id").asString(),
+                        "allowedRoleIds", List.of(memberRole))),
+                operation("DELETE_COLUMN", Map.of("columnId", column(initial, 1))), replace);
+        assertThat(graph()).isEqualTo(after);
+        assertThat(workflowEvents()).isEqualTo(2);
+    }
+
+    @Test
+    void rejectsInvalidRefsAndSingleTargetFieldsInMassReturns() throws Exception {
+        var before = graph();
+        var create = Map.of("type", "CREATE_COLUMN", "ref", "new", "data", Map.of("name", "New"));
+        batch(400, create, create);
+        batch(400, operation("SET_START_COLUMN", Map.of("startColumnRef", "new")), create);
+        batch(422, create, operation("CONFIGURE_RETURN", Map.of("sourceRef", "new")));
+        for (var field : List.of("mode", "targetId", "targetRef")) {
+            var invalid = batch(400, operation("CONFIGURE_RETURN", Map.of("sourceId", column(before, 2), field, "x")));
+            assertThat(invalid.get("code").asString()).isEqualTo("VALIDATION_ERROR");
+        }
+        assertThat(graph()).isEqualTo(before);
+        assertThat(workflowEvents()).isZero();
+    }
+
+    private Map<String, Object> operation(String type, Map<String, ?> data) {
+        return Map.of("type", type, "data", data);
+    }
+
+    private JsonNode batch(int status, Object... operations) throws Exception {
+        return send(admin, post(path + "/workflow/batch"), Map.of("operations", operations), status);
+    }
+
     private UUID user() {
         var id = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, display_name, email, password_hash) VALUES (?, 'User', ?, 'hash')",
