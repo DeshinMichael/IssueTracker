@@ -45,12 +45,13 @@ public class TaskService {
 
     @Transactional
     public TaskDetails create(UUID projectId, CreateTaskRequest request) {
-        access.lockForChange(projectId, ProjectAction.CREATE_TASK, PermissionScope.project(projectId));
+        access.lockForChange(projectId, ProjectAction.VIEW_BOARD, PermissionScope.project(projectId));
+        var column = workflows.initialColumn(projectId);
+        access.require(projectId, ProjectAction.CREATE_TASK, PermissionScope.column(projectId, column.id()));
         var input = request.normalized();
         if (!members.areMembers(projectId, input.assigneeIds())) {
             throw new TaskException(422, "ASSIGNEE_NOT_IN_PROJECT");
         }
-        var column = workflows.initialColumn(projectId);
         var task = new Task(UUID.randomUUID(), projectId, column.workflowId(), column.id(), currentUser.id(),
                 input.title(), input.description(), input.priority(), input.dueDate(),
                 tasks.nextPosition(column.id()), Instant.now().truncatedTo(ChronoUnit.MICROS),
@@ -77,7 +78,7 @@ public class TaskService {
 
     @Transactional
     public TaskDetails move(UUID projectId, UUID taskId, MoveTaskRequest request) {
-        access.lockForChange(projectId, ProjectAction.MOVE_TASK, PermissionScope.project(projectId));
+        access.lockForChange(projectId, ProjectAction.VIEW_TASK, PermissionScope.task(projectId, taskId));
         var input = request.normalized();
         var task = tasks.findByIdAndProjectId(taskId, projectId)
                 .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
@@ -89,6 +90,8 @@ public class TaskService {
             throw new TaskException(409, "CONFLICT_STATE");
         }
         var transition = workflows.requireTransition(projectId, task.workflowId(), source.id(), target.id());
+        access.require(projectId, ProjectAction.MOVE_TASK,
+                PermissionScope.transition(projectId, transition.id(), source.id()));
         task.moveTo(transition.targetId(), tasks.nextPosition(transition.targetId()),
                 Instant.now().truncatedTo(ChronoUnit.MICROS));
         tasks.flush();

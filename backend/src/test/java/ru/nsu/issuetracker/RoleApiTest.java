@@ -185,6 +185,171 @@ class RoleApiTest extends PostgresTestSupport {
         assertThat(eventCount()).isEqualTo(3);
     }
 
+    @Test
+    void appliesColumnAndTransitionRulesToTheBoardAndTaskWrites() throws Exception {
+        var other = user();
+        jdbc.update("INSERT INTO project_members VALUES (?, ?, ?)", project, other, memberRole);
+        var edge = firstEdge();
+        var source = edge.get("sourceId").asString();
+        var target = edge.get("targetId").asString();
+        var edgeId = edge.get("id").asString();
+        var create = rule("CREATE_TASK", "COLUMN", source);
+        var move = Map.of("action", "MOVE_TASK", "scopeType", "TRANSITION", "scopeId", edgeId,
+                "userRestrictions", List.of(member));
+        var permissions = Map.of("tasks", group(create), "workflow", group(move),
+                "commentsAndHistory", group(rule("COMMENT_TASK", "PROJECT", project)),
+                "projectAccess", group(rule("VIEW_MEMBER_ACTIVITY", "PROJECT", project)),
+                "projectAndMembers", group(rule("INVITE_MEMBER", "PROJECT", project)));
+        var role = createRole(Map.of("name", "Worker", "permissions", permissions,
+                "userIds", List.of(member, other)), 201);
+        var roleId = UUID.fromString(role.get("id").asString());
+        assertThat(firstEdge().get("allowedRoleIds").get(0).asString()).isEqualTo(roleId.toString());
+        var task = request(member, post(path + "/tasks").contentType("application/json")
+                .content("{\"title\":\"Test\"}"), 201);
+        var url = path + "/tasks/" + task.get("id").asString();
+        var body = json.writeValueAsString(Map.of("expectedColumnId", source, "targetColumnId", target));
+        var count = eventCount();
+        request(other, post(url + "/move").contentType("application/json").content(body), 403);
+        assertThat(request(other, get(url), 200).get("columnId").asString()).isEqualTo(source);
+        assertThat(eventCount()).isEqualTo(count);
+        request(member, post(url + "/move").contentType("application/json").content(body), 200);
+
+        var updated = changeRules(admin, roleId, Map.of("workflow", group()), 200);
+        assertThat(updated.get("name").asString()).isEqualTo("Worker");
+        for (var key : List.of("tasks", "commentsAndHistory", "projectAccess", "projectAndMembers")) {
+            assertThat(updated.get("permissions").get(key)).isEqualTo(role.get("permissions").get(key));
+        }
+        assertThat(firstEdge().get("allowedRoleIds").isEmpty()).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM activity_events WHERE object_id = ? AND event_type = 'ROLE_UPDATED'
+                """, Long.class, roleId)).isOne();
+    }
+
+    @Test
+    void rejectsInvalidRulesAndForeignReferencesWithoutWritingHistory() throws Exception {
+        var create = rule("CREATE_TASK", "PROJECT", project);
+        changeRules(admin, memberRole, Map.of("tasks", group(create, create)), 400);
+        changeRules(admin, memberRole, Map.of("workflow", group(create)), 400);
+        changeRules(admin, memberRole, Map.of("tasks", group(rule("UNKNOWN", "PROJECT", project))), 400);
+        changeRules(admin, memberRole, Map.of("tasks", group(rule("CREATE_TASK", "TASK", project))), 400);
+        changeRules(admin, memberRole, Map.of("tasks", group(Map.of("action", "EDIT_TASK",
+                "scopeType", "PROJECT", "scopeId", project, "userRestrictions", List.of(member, member)))), 400);
+        changeRules(admin, memberRole, Map.of("tasks", group(Map.of("action", "EDIT_TASK",
+                "scopeType", "PROJECT", "scopeId", project, "userRestrictions", List.of(user())))), 404);
+        var foreign = createProject(admin).get("id").asString();
+        var foreignTask = request(admin, post("/api/projects/" + foreign + "/tasks")
+                .contentType("application/json").content("{\"title\":\"Other\"}"), 201);
+        var invalid = rule("EDIT_TASK", "TASK", foreignTask.get("id").asString());
+        var error = changeRules(admin, memberRole, Map.of("tasks", group(create, invalid)), 404);
+        assertThat(error.get("code").asString()).isEqualTo("TASK_NOT_FOUND");
+        changeRules(admin, adminRole, Map.of("tasks", group(create)), 403);
+        assertUnchanged();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM permission_rules WHERE role_id = ?",
+                Long.class, memberRole)).isZero();
+    }
+
+    @Test
+    void restoresThePreviousRulesWhenRecordingAnUpdateFails() throws Exception {
+        changeRules(admin, memberRole, Map.of("tasks", group(rule("CREATE_TASK", "PROJECT", project))), 200);
+        var before = request(member, get(path + "/roles"), 200);
+        var count = eventCount();
+        doAnswer(call -> {
+            call.callRealMethod();
+            throw new IllegalStateException("History unavailable");
+        }).when(events).append(any());
+        changeRules(admin, memberRole, Map.of("tasks", group()), 500);
+        assertThat(request(member, get(path + "/roles"), 200)).isEqualTo(before);
+        assertThat(eventCount()).isEqualTo(count);
+    }
+
+    @Test
+    void rejectsRulesForWorkflowResourcesFromAnotherProject() throws Exception {
+        var other = createProject(admin).get("id").asString();
+        var board = request(admin, get("/api/projects/" + other + "/board"), 200);
+        var edge = board.get("workflow").get("transitions").get(0);
+        var move = rule("MOVE_TASK", "TRANSITION", edge.get("id").asString());
+        var create = rule("CREATE_TASK", "COLUMN", edge.get("sourceId").asString());
+        assertThat(changeRules(admin, memberRole, Map.of("workflow", group(move)), 404).get("code").asString())
+                .isEqualTo("TRANSITION_NOT_FOUND");
+        assertThat(changeRules(admin, memberRole, Map.of("tasks", group(create)), 404).get("code").asString())
+                .isEqualTo("COLUMN_NOT_FOUND");
+        assertUnchanged();
+    }
+
+    @Test
+    void preventsPrivilegeEscalationViaRulesAndAssignments() throws Exception {
+        var manage = group(rule("MANAGE_PROJECT_PERMISSIONS", "PROJECT", project),
+                rule("MANAGE_TASK_PERMISSIONS", "PROJECT", project));
+        var limited = group(Map.of("action", "CREATE_TASK", "scopeType", "PROJECT",
+                "scopeId", project, "userRestrictions", List.of(member)));
+        changeRules(admin, memberRole, Map.of("projectAndMembers", manage, "tasks", limited), 200);
+        var unlimited = Map.of("tasks", group(rule("CREATE_TASK", "PROJECT", project)));
+        var stronger = createRole(Map.of("name", "Lead", "permissions", unlimited), 201);
+        var strongerId = UUID.fromString(stronger.get("id").asString());
+        var count = eventCount();
+        changeRules(member, memberRole, unlimited, 403);
+        changeRules(member, memberRole, Map.of("tasks", group(rule("DELETE_TASK", "PROJECT", project))), 403);
+        assign(member, member, adminRole, 403);
+        assign(member, admin, memberRole, 403);
+        assign(member, member, strongerId, 403);
+        assertThat(eventCount()).isEqualTo(count);
+        assertThat(roleOf(member)).isEqualTo(memberRole);
+        assertThat(roleOf(admin)).isEqualTo(adminRole);
+    }
+
+    @Test
+    void blocksConvertingColumnAccessIntoTaskAccessViaRoleChangesAndAssignments() throws Exception {
+        var task = request(admin, post(path + "/tasks").contentType("application/json")
+                .content("{\"title\":\"Test\"}"), 201);
+        var columnRule = rule("EDIT_TASK", "COLUMN", task.get("columnId").asString());
+        var taskRule = rule("EDIT_TASK", "TASK", task.get("id").asString());
+        var manage = group(rule("MANAGE_TASK_PERMISSIONS", "PROJECT", project),
+                rule("MANAGE_PROJECT_PERMISSIONS", "PROJECT", project));
+        changeRules(admin, memberRole, Map.of("projectAndMembers", manage, "tasks", group(columnRule)), 200);
+        var role = createRole(Map.of("name", "Editor", "permissions", Map.of("tasks", group(taskRule))), 201);
+        var before = request(member, get(path + "/roles"), 200);
+        var count = eventCount();
+        changeRules(member, memberRole, Map.of("tasks", group(columnRule, taskRule)), 403);
+        assign(member, member, UUID.fromString(role.get("id").asString()), 403);
+        assertThat(roleOf(member)).isEqualTo(memberRole);
+        assertThat(request(member, get(path + "/roles"), 200)).isEqualTo(before);
+        assertThat(eventCount()).isEqualTo(count);
+    }
+
+    @Test
+    void limitsWorkflowDelegationToOutgoingTransitionsAndPreservesOtherRules() throws Exception {
+        var edges = request(admin, get(path + "/board"), 200).get("workflow").get("transitions");
+        var first = edges.get(0);
+        var column = first.get("sourceId").asString();
+        var local = rule("MOVE_TASK", "TRANSITION", first.get("id").asString());
+        var outside = rule("MOVE_TASK", "TRANSITION", edges.get(1).get("id").asString());
+        changeRules(admin, memberRole, Map.of("projectAndMembers",
+                group(rule("MANAGE_COLUMN_PERMISSIONS", "COLUMN", column)),
+                "workflow", group(rule("MOVE_TASK", "COLUMN", column))), 200);
+        var role = createRole(Map.of("name", "Mover", "permissions", Map.of("workflow", group(outside))), 201);
+        var id = UUID.fromString(role.get("id").asString());
+        changeRules(member, id, Map.of("workflow", group(local)), 403);
+        changeRules(member, id, Map.of("workflow", group(local, outside)), 200);
+        assertThat(firstEdge().get("allowedRoleIds").size()).isEqualTo(2);
+    }
+
+    private JsonNode firstEdge() throws Exception {
+        return request(member, get(path + "/board"), 200).get("workflow").get("transitions").get(0);
+    }
+
+    private Map<String, ?> rule(String action, String scope, Object id) {
+        return Map.of("action", action, "scopeType", scope, "scopeId", id);
+    }
+
+    private Map<String, ?> group(Object... rules) {
+        return Map.of("rules", List.of(rules));
+    }
+
+    private JsonNode changeRules(UUID actor, UUID roleId, Map<String, ?> permissions, int status) throws Exception {
+        return request(actor, patch(path + "/roles/" + roleId).contentType("application/json")
+                .content(json.writeValueAsString(Map.of("permissions", permissions))), status);
+    }
+
     private int demoteSelf(CyclicBarrier start, UUID actor) throws Exception {
         var auth = UsernamePasswordAuthenticationToken.authenticated(actor, null, List.of());
         var request = patch(path + "/members/" + actor).contentType("application/json")

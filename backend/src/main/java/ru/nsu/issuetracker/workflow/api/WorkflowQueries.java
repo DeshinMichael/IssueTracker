@@ -12,5 +12,9 @@ public interface WorkflowQueries {
 
     Optional<WorkflowColumn> column(UUID workflowId, UUID columnId);
 
+    boolean containsColumn(UUID projectId, UUID columnId);
+
+    Optional<UUID> transitionSource(UUID projectId, UUID transitionId);
+
     WorkflowTransition requireTransition(UUID projectId, UUID workflowId, UUID sourceId, UUID targetId);
 }

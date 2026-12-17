@@ -11,6 +11,12 @@ public interface ProjectRoleRepository extends JpaRepository<ProjectRole, UUID> 
     @Query("select count(r) > 0 from ProjectRole r where r.projectId = :projectId and lower(r.name) = lower(:name)")
     boolean nameExists(UUID projectId, String name);
 
+    @Query("""
+            select count(r) > 0 from ProjectRole r
+            where r.projectId = :projectId and r.id <> :id and lower(r.name) = lower(:name)
+            """)
+    boolean otherNameExists(UUID projectId, UUID id, String name);
+
     Optional<ProjectRole> findByProjectIdAndId(UUID projectId, UUID id);
 
     List<ProjectRole> findByProjectIdOrderByName(UUID projectId);

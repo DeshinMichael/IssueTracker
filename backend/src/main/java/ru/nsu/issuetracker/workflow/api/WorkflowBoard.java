@@ -7,5 +7,5 @@ public record WorkflowBoard(UUID id, UUID startColumnId, List<ColumnDetails> col
         List<TransitionDetails> transitions) {
     public record ColumnDetails(UUID id, String name, int position) { }
 
-    public record TransitionDetails(UUID id, UUID sourceId, UUID targetId, String kind) { }
+    public record TransitionDetails(UUID id, UUID sourceId, UUID targetId, String kind, List<UUID> allowedRoleIds) { }
 }
