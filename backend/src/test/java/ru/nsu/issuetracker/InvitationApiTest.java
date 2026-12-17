@@ -133,11 +133,14 @@ class InvitationApiTest extends PostgresTestSupport {
     @Test
     void failedDeliveryCanBeRetriedAndRevoked() throws Exception {
         doThrow(new MailSendException("offline")).doCallRealMethod().when(mail).send(any(SimpleMailMessage.class));
-        var id = invite();
+        var failed = send(owner, Map.of("email", email(guest)), 201);
+        assertThat(failed.get("deliveryStatus").asString()).isEqualTo("FAILED");
+        var id = failed.get("id").asString();
         var original = token(1);
         assertThat(list().get("deliveryStatus").asString()).isEqualTo("FAILED");
         assertThat(inbox()).hasSize(1);
-        request(owner, post(path + "/" + id + "/resend"), 200);
+        var retried = request(owner, post(path + "/" + id + "/resend"), 200);
+        assertThat(retried.get("deliveryStatus").asString()).isEqualTo("SENT");
         assertThat(list().get("deliveryStatus").asString()).isEqualTo("SENT");
         request(guest, get(original), 404);
         request(owner, delete(path + "/" + id), 204);

@@ -1,27 +1,29 @@
 package ru.nsu.issuetracker.project.invitation.service;
 
-import java.time.Instant;
-import ru.nsu.issuetracker.history.api.HistoryWriter;
-import ru.nsu.issuetracker.history.model.EventType;
-import ru.nsu.issuetracker.project.management.dto.ProjectSummary;
-import ru.nsu.issuetracker.project.membership.entity.ProjectMember;
-import java.util.List;
-import ru.nsu.issuetracker.project.invitation.dto.ProjectInvitation.Reference;
-import ru.nsu.issuetracker.project.invitation.entity.InvitationState;
-import java.util.UUID;
 import jakarta.validation.Validator;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import ru.nsu.issuetracker.history.api.HistoryWriter;
+import ru.nsu.issuetracker.history.model.EventType;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.invitation.dto.CreateInvitation;
+import ru.nsu.issuetracker.project.invitation.dto.ProjectInvitation.Reference;
 import ru.nsu.issuetracker.project.invitation.dto.ProjectInvitation;
 import ru.nsu.issuetracker.project.invitation.entity.Invitation;
+import ru.nsu.issuetracker.project.invitation.entity.InvitationState;
+import ru.nsu.issuetracker.project.invitation.notification.NotificationGateway;
 import ru.nsu.issuetracker.project.invitation.repository.InvitationRepository;
+import ru.nsu.issuetracker.project.management.dto.ProjectSummary;
 import ru.nsu.issuetracker.project.management.exception.ProjectRoleException;
 import ru.nsu.issuetracker.project.management.repository.ProjectRepository;
+import ru.nsu.issuetracker.project.membership.entity.ProjectMember;
 import ru.nsu.issuetracker.project.membership.entity.ProjectMemberId;
 import ru.nsu.issuetracker.project.membership.repository.ProjectMemberRepository;
 import ru.nsu.issuetracker.project.permission.service.PermissionService;
@@ -41,12 +43,16 @@ public class InvitationService {
     private final CurrentActor actor;
     private final Validator validator;
     private final HistoryWriter history;
+    private final TransactionTemplate transactions;
+    private final NotificationGateway notifications;
     private final ApplicationEventPublisher events;
 
     public InvitationService(InvitationRepository invitations, ProjectAccess access, PermissionService permissions,
             ProjectRepository projects, ProjectRoleRepository roles, ProjectMemberRepository members,
             UserRepository users, CurrentActor actor, Validator validator, ApplicationEventPublisher events,
-            HistoryWriter history) {
+            HistoryWriter history, TransactionTemplate transactions, NotificationGateway notifications) {
+        this.transactions = transactions;
+        this.notifications = notifications;
         this.history = history;
         this.invitations = invitations;
         this.access = access;
@@ -60,8 +66,29 @@ public class InvitationService {
         this.events = events;
     }
 
-    @Transactional
     public ProjectInvitation invite(UUID projectId, CreateInvitation request) {
+        var token = InvitationToken.generate();
+        var invitation = transactions.execute(tx -> create(projectId, request, InvitationToken.hash(token)));
+        return deliver(invitation, token);
+    }
+
+    public ProjectInvitation resend(UUID projectId, UUID id) {
+        var token = InvitationToken.generate();
+        var invitation = transactions.execute(tx -> {
+            var active = activeForManager(projectId, id);
+            active.prepareDelivery(InvitationToken.hash(token));
+            return active;
+        });
+        return deliver(invitation, token);
+    }
+
+    private ProjectInvitation deliver(Invitation invitation, String token) {
+        var result = notifications.sendLink(invitation, token);
+        invitations.finishDelivery(invitation.id(), InvitationToken.hash(token), result);
+        return ProjectInvitation.from(invitation, result);
+    }
+
+    private Invitation create(UUID projectId, CreateInvitation request, String hash) {
         var context = access.lockForChange(projectId, ProjectAction.INVITE_MEMBER, PermissionScope.project(projectId));
         if (!validator.validate(request).isEmpty()) {
             throw new ProjectRoleException(400, "VALIDATION_ERROR", "Проверьте email");
@@ -81,11 +108,8 @@ public class InvitationService {
         if (invitations.hasPending(projectId, request.email())) {
             throw new ProjectRoleException(409, "INVITATION_ALREADY_EXISTS", "Приглашение уже отправлено");
         }
-        var token = InvitationToken.generate();
-        var invitation = invitations.save(new Invitation(projects.findById(projectId).orElseThrow(),
-                users.findById(actor.id()).orElseThrow(), recipient, role, InvitationToken.hash(token), now));
-        events.publishEvent(new SendLink(invitation, token));
-        return ProjectInvitation.from(invitation);
+        return invitations.save(new Invitation(projects.findById(projectId).orElseThrow(),
+                users.findById(actor.id()).orElseThrow(), recipient, role, hash, now));
     }
 
     @Transactional(readOnly = true)
@@ -173,17 +197,4 @@ public class InvitationService {
     public record ProjectInfo(UUID id, String name, String description) { }
     public record Incoming(UUID id, ProjectInfo project, Reference role, Reference invitedBy, Instant expiresAt) { }
     public record Preview(UUID id, Reference project, Reference role, InvitationState status, Instant expiresAt) { }
-
-    @Transactional
-    public ProjectInvitation resend(UUID projectId, UUID id) {
-        var invitation = activeForManager(projectId, id);
-        var token = InvitationToken.generate();
-        invitation.prepareDelivery(InvitationToken.hash(token));
-        events.publishEvent(new SendLink(invitation, token));
-        return ProjectInvitation.from(invitation);
-    }
-
-    public record SendLink(Invitation invitation, String token) {
-        public String hash() { return InvitationToken.hash(token); }
-    }
 }

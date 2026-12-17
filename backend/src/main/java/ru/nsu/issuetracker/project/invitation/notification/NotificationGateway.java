@@ -1,9 +1,10 @@
 package ru.nsu.issuetracker.project.invitation.notification;
 
+import ru.nsu.issuetracker.project.invitation.entity.DeliveryStatus;
+import ru.nsu.issuetracker.project.invitation.entity.Invitation;
 import ru.nsu.issuetracker.project.invitation.service.InvitationService.Declined;
-import ru.nsu.issuetracker.project.invitation.service.InvitationService.SendLink;
 
 public interface NotificationGateway {
-    void sendLink(SendLink event);
+    DeliveryStatus sendLink(Invitation invitation, String token);
     void notifyDeclined(Declined event);
 }

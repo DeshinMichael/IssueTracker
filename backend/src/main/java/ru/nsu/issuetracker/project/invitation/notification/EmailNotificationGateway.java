@@ -9,34 +9,28 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 import ru.nsu.issuetracker.project.invitation.entity.DeliveryStatus;
-import ru.nsu.issuetracker.project.invitation.repository.InvitationRepository;
+import ru.nsu.issuetracker.project.invitation.entity.Invitation;
 import ru.nsu.issuetracker.project.invitation.service.InvitationService.Declined;
-import ru.nsu.issuetracker.project.invitation.service.InvitationService.SendLink;
 
 @Component
 public class EmailNotificationGateway implements NotificationGateway {
     private static final Logger LOGGER = LoggerFactory.getLogger(EmailNotificationGateway.class);
     private final JavaMailSender mail;
-    private final InvitationRepository invitations;
     private final String from;
     private final String frontend;
 
-    public EmailNotificationGateway(JavaMailSender mail, InvitationRepository invitations,
+    public EmailNotificationGateway(JavaMailSender mail,
             @Value("${issuetracker.mail.from}") String from, @Value("${issuetracker.frontend-url}") String frontend) {
         this.mail = mail;
-        this.invitations = invitations;
         this.from = from;
         this.frontend = frontend;
     }
 
     @Override
-    @TransactionalEventListener
-    public void sendLink(SendLink event) {
-        var invitation = event.invitation();
-        var status = send(invitation.email(), "Приглашение в проект",
+    public DeliveryStatus sendLink(Invitation invitation, String token) {
+        return send(invitation.email(), "Приглашение в проект",
                 "Вас пригласили в проект «" + invitation.project().name() + "».\n"
-                        + frontend + "/invitations/" + event.token());
-        invitations.finishDelivery(invitation.id(), event.hash(), status);
+                        + frontend + "/invitations/" + token);
     }
 
     @Override

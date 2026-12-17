@@ -11,9 +11,13 @@ public record ProjectInvitation(UUID id, UUID projectId, String email, Reference
     public record Reference(UUID id, String name) { }
 
     public static ProjectInvitation from(Invitation invitation) {
+        return from(invitation, invitation.deliveryStatus());
+    }
+
+    public static ProjectInvitation from(Invitation invitation, DeliveryStatus deliveryStatus) {
         var sender = invitation.initiator();
         return new ProjectInvitation(invitation.id(), invitation.project().id(), invitation.email(),
                 new Reference(invitation.roleId(), invitation.roleName()), new Reference(sender.id(), sender.displayName()),
-                invitation.status(Instant.now()), invitation.deliveryStatus(), invitation.expiresAt(), invitation.createdAt());
+                invitation.status(Instant.now()), deliveryStatus, invitation.expiresAt(), invitation.createdAt());
     }
 }
