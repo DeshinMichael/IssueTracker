@@ -1,5 +1,6 @@
 package ru.nsu.issuetracker;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -9,6 +10,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -116,6 +119,121 @@ class WorkflowApiTest extends PostgresTestSupport {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM permission_rules WHERE role_id = ?", Long.class, memberRole))
                 .isZero();
         request(admin, delete(forwardUrl), 204);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PROJECT", "COLUMN"})
+    void distinguishesInheritedAccessFromAnExplicitEmptyList(String scope) throws Exception {
+        var initial = graph();
+        var source = column(initial, 0);
+        var url = path + "/workflow/transitions";
+        grantConfiguration();
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'MOVE_TASK', ?, ?, ARRAY[?]::uuid[])",
+                memberRole, scope, scope.equals("PROJECT") ? project : UUID.fromString(source), member);
+        var before = graph();
+        var data = new HashMap<String, Object>();
+        data.put("sourceId", source);
+        data.put("targetId", column(initial, 2));
+        data.put("allowedRoleIds", List.of());
+        var error = send(admin, post(url), data, 400);
+        assertThat(error.get("code").asString()).isEqualTo("VALIDATION_ERROR");
+        assertThat(graph()).isEqualTo(before);
+        assertThat(workflowEvents()).isZero();
+        batch(400, operation("CREATE_COLUMN", Map.of("name", "Temporary")), operation("CREATE_TRANSITION", data));
+        assertThat(graph()).isEqualTo(before);
+        assertThat(workflowEvents()).isZero();
+
+        if (scope.equals("PROJECT")) {
+            data.remove("allowedRoleIds");
+        } else {
+            data.put("allowedRoleIds", null);
+        }
+        var edge = send(member, post(url), data, 201);
+        var edgeUrl = url + "/" + edge.get("id").asString();
+        assertThat(edge.get("allowedRoleIds").size()).isOne();
+        assertThat(edge.get("allowedRoleIds").get(0).asString()).isEqualTo(memberRole.toString());
+        send(admin, patch(edgeUrl), java.util.Collections.singletonMap("allowedRoleIds", null), 400);
+        send(admin, patch(edgeUrl), Map.of("allowedRoleIds", List.of()), 400);
+        var same = send(member, patch(edgeUrl), Map.of("allowedRoleIds", List.of(memberRole)), 200);
+        assertThat(same).isEqualTo(edge);
+        assertThat(workflowEvents()).isOne();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM permission_rules WHERE role_id = ? AND action = 'MOVE_TASK'",
+                Long.class, memberRole)).isOne();
+    }
+
+    @Test
+    void requiresManagementOnlyWhenCreatingNewGrants() throws Exception {
+        var initial = graph();
+        var url = path + "/workflow/transitions";
+        var source = column(initial, 0);
+        var target = column(initial, 2);
+        grantConfiguration();
+        var grant = Map.of("sourceId", source, "targetId", target, "allowedRoleIds", List.of(memberRole));
+        send(member, post(url), grant, 403);
+        assertThat(graph()).isEqualTo(initial);
+        assertThat(workflowEvents()).isZero();
+        var empty = send(member, post(url), Map.of("sourceId", source, "targetId", target,
+                "allowedRoleIds", List.of()), 201);
+        assertThat(empty.get("allowedRoleIds").isEmpty()).isTrue();
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'MOVE_TASK', 'PROJECT', ?, '{}')", memberRole, project);
+        var tester = send(admin, post(path + "/roles"), Map.of("name", "Tester"), 201).get("id").asString();
+        send(member, post(url), Map.of("sourceId", target, "targetId", source, "kind", "BACKWARD",
+                "allowedRoleIds", List.of(memberRole, tester)), 403);
+        var back = send(member, post(url), Map.of("sourceId", target, "targetId", source, "kind", "BACKWARD",
+                "allowedRoleIds", List.of(memberRole)), 201);
+        assertThat(back.get("allowedRoleIds").get(0).asString()).isEqualTo(memberRole.toString());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM permission_rules WHERE role_id = ? AND scope_type = 'TRANSITION'",
+                Long.class, memberRole)).isZero();
+    }
+
+    @Test
+    void requiresAllCoveringRolesAndAddsOnlyTheMissingRule() throws Exception {
+        var initial = graph();
+        var source = column(initial, 0);
+        var url = path + "/workflow/transitions";
+        var reviewer = send(admin, post(path + "/roles"), Map.of("name", "Reviewer"), 201).get("id").asString();
+        var tester = send(admin, post(path + "/roles"), Map.of("name", "Tester"), 201).get("id").asString();
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'MOVE_TASK', 'PROJECT', ?, '{}')", memberRole, project);
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'MOVE_TASK', 'COLUMN', ?, '{}')",
+                UUID.fromString(reviewer), UUID.fromString(source));
+        var data = new HashMap<String, Object>();
+        data.put("sourceId", source);
+        data.put("targetId", column(initial, 2));
+        data.put("allowedRoleIds", List.of(memberRole, tester));
+        send(admin, post(url), data, 400);
+        assertThat(workflowEvents()).isZero();
+        data.put("allowedRoleIds", List.of(memberRole, reviewer, tester));
+        var edge = send(admin, post(url), data, 201);
+        assertThat(edge.get("allowedRoleIds").size()).isEqualTo(3);
+        assertThat(jdbc.queryForList("SELECT role_id FROM permission_rules WHERE scope_id = ?",
+                UUID.class, UUID.fromString(edge.get("id").asString()))).containsExactly(UUID.fromString(tester));
+    }
+
+    @Test
+    void rollsBackEarlierReturnChangesWhenTheNextEdgeIsOutsideTheManagedScope() throws Exception {
+        var initial = graph();
+        var source = column(initial, 2);
+        grantConfiguration();
+        var result = batch(200, operation("CONFIGURE_RETURN",
+                Map.of("sourceId", source, "allowedRoleIds", List.of(memberRole))));
+        var first = result.get("transitions").values().stream()
+                .filter(edge -> edge.get("targetId").asString().equals(column(initial, 1))
+                        && edge.get("kind").asString().equals("BACKWARD")).findFirst().orElseThrow();
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'MANAGE_COLUMN_PERMISSIONS', 'TRANSITION', ?, '{}')",
+                memberRole, UUID.fromString(first.get("id").asString()));
+        var url = path + "/workflow/batch";
+        var unchanged = send(member, post(url), Map.of("operations", List.of(
+                operation("CONFIGURE_RETURN", Map.of("sourceId", source)))), 200);
+        assertThat(unchanged).isEqualTo(result);
+        send(member, post(url), Map.of("operations", List.of(
+                operation("CREATE_COLUMN", Map.of("name", "Temporary")),
+                operation("CONFIGURE_RETURN", Map.of("sourceId", source, "allowedRoleIds", List.of())))), 403);
+        assertThat(graph()).isEqualTo(result);
+        assertThat(workflowEvents()).isOne();
+    }
+
+    private void grantConfiguration() {
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'CONFIGURE_WORKFLOW', 'PROJECT', ?, '{}')", memberRole, project);
     }
 
     @Test
