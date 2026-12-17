@@ -153,6 +153,7 @@ public class WorkflowEditor {
         var after = reader.board(workflow.projectId());
         var changes = new ArrayList<FieldChange>();
         if (!before.startColumnId().equals(after.startColumnId())) {
+            columns.clearPreviousStart(workflow, before.startColumnId());
             changes.add(history.change("startColumnId", before.startColumnId(), after.startColumnId()));
         }
         if (!before.columns().equals(after.columns())) {

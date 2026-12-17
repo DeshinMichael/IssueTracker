@@ -74,4 +74,12 @@ public class PermissionRuleRepository {
                 WHERE p.role_id = r.id AND r.project_id = ? AND p.scope_type = ? AND p.scope_id = ?
                 """, scope.projectId(), scope.kind().name(), scope.resourceId());
     }
+
+    public void removeCreationRules(UUID projectId, UUID previousStart) {
+        jdbc.update("""
+                DELETE FROM permission_rules p USING roles r
+                WHERE p.role_id = r.id AND r.project_id = ? AND p.scope_type = 'COLUMN'
+                    AND p.scope_id = ? AND p.action = 'CREATE_TASK'
+                """, projectId, previousStart);
+    }
 }

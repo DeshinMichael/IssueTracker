@@ -176,4 +176,9 @@ public class PermissionService implements WorkflowPermissions {
     public void removeScope(PermissionScope scope) {
         rules.removeScope(scope);
     }
+
+    @Override
+    public void removeCreationRules(UUID projectId, UUID previousStart) {
+        rules.removeCreationRules(projectId, previousStart);
+    }
 }

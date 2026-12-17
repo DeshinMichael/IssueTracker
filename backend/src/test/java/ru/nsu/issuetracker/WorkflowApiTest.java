@@ -365,6 +365,24 @@ class WorkflowApiTest extends PostgresTestSupport {
         }
     }
 
+    @Test
+    void clearsOnlyCreationRulesOfThePreviousStartOnFinalChange() throws Exception {
+        var initial = graph();
+        var old = column(initial, 0);
+        var next = column(initial, 1);
+        for (var action : List.of("CREATE_TASK", "EDIT_TASK")) {
+            jdbc.update("INSERT INTO permission_rules VALUES (?, ?, 'COLUMN', ?, '{}')",
+                    memberRole, action, UUID.fromString(old));
+        }
+        var change = operation("SET_START_COLUMN", Map.of("startColumnId", next));
+        batch(200, change, operation("SET_START_COLUMN", Map.of("startColumnId", old)));
+        send(member, post(path + "/tasks"), Map.of("title", "Allowed"), 201);
+        batch(200, change);
+        send(member, post(path + "/tasks"), Map.of("title", "Denied"), 403);
+        assertThat(jdbc.queryForList("SELECT action FROM permission_rules WHERE role_id = ?", String.class, memberRole))
+                .containsExactly("EDIT_TASK");
+    }
+
     private UUID user() {
         var id = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, display_name, email, password_hash) VALUES (?, 'User', ?, 'hash')",

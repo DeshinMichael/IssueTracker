@@ -100,4 +100,8 @@ class ColumnEditor {
         renumber(ordered);
         columns.flush();
     }
+
+    void clearPreviousStart(Workflow workflow, UUID previousStart) {
+        permissions.removeCreationRules(workflow.projectId(), previousStart);
+    }
 }

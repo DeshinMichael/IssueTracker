@@ -7,4 +7,6 @@ public interface WorkflowPermissions {
     void setAllowedRoles(PermissionScope transition, Set<UUID> roles);
 
     void removeScope(PermissionScope scope);
+
+    void removeCreationRules(UUID projectId, UUID previousStart);
 }
