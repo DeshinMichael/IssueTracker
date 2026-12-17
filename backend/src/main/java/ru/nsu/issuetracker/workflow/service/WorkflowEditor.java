@@ -1,0 +1,90 @@
+package ru.nsu.issuetracker.workflow.service;
+
+import java.util.ArrayList;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.history.api.HistoryWriter;
+import ru.nsu.issuetracker.history.model.EventType;
+import ru.nsu.issuetracker.history.model.FieldChange;
+import ru.nsu.issuetracker.project.api.PermissionScope;
+import ru.nsu.issuetracker.project.api.ProjectAccess;
+import ru.nsu.issuetracker.project.api.ProjectAction;
+import ru.nsu.issuetracker.workflow.api.WorkflowBoard;
+import ru.nsu.issuetracker.workflow.api.WorkflowException;
+import ru.nsu.issuetracker.workflow.dto.WorkflowDetails;
+import ru.nsu.issuetracker.workflow.dto.WorkflowInput;
+import ru.nsu.issuetracker.workflow.entity.Workflow;
+import ru.nsu.issuetracker.workflow.repository.WorkflowRepository;
+import ru.nsu.issuetracker.workflow.repository.WorkflowTransitionRepository;
+
+@Service
+@Transactional
+public class WorkflowEditor {
+    private final WorkflowRepository workflows;
+    private final WorkflowTransitionRepository transitions;
+    private final WorkflowService reader;
+    private final ProjectAccess access;
+    private final HistoryWriter history;
+    private final ColumnEditor columns;
+
+    WorkflowEditor(WorkflowRepository workflows, WorkflowTransitionRepository transitions,
+            WorkflowService reader, ProjectAccess access, HistoryWriter history, ColumnEditor columns) {
+        this.workflows = workflows;
+        this.transitions = transitions;
+        this.reader = reader;
+        this.access = access;
+        this.history = history;
+        this.columns = columns;
+    }
+
+    public WorkflowBoard.ColumnDetails saveColumn(UUID projectId, UUID id, WorkflowInput input) {
+        var edit = begin(projectId);
+        configure(projectId);
+        var saved = columns.save(edit.workflow(), id, input);
+        return finish(edit).workflow().columns().stream().filter(c -> c.id().equals(saved)).findFirst().orElseThrow();
+    }
+
+    public WorkflowDetails start(UUID projectId, WorkflowInput input) {
+        var edit = begin(projectId);
+        configure(projectId);
+        columns.start(edit.workflow(), input);
+        return finish(edit);
+    }
+
+    private void configure(UUID projectId) {
+        access.require(projectId, ProjectAction.CONFIGURE_WORKFLOW, PermissionScope.project(projectId));
+    }
+
+    private record Edit(Workflow workflow, String projectName, WorkflowBoard before) { }
+
+    private Edit begin(UUID projectId) {
+        var project = access.lockForChange(projectId, ProjectAction.VIEW_BOARD, PermissionScope.project(projectId));
+        return new Edit(workflows.findByProjectId(projectId).orElseThrow(), project.projectName(), reader.board(projectId));
+    }
+
+    private WorkflowDetails finish(Edit edit) {
+        var workflow = edit.workflow();
+        var graph = new WorkflowGraph(transitions.findOrderedByWorkflowId(workflow.id()));
+        if (!graph.validReturns()) {
+            throw WorkflowException.invalidReturn();
+        }
+        var before = edit.before();
+        var after = reader.board(workflow.projectId());
+        var changes = new ArrayList<FieldChange>();
+        if (!before.startColumnId().equals(after.startColumnId())) {
+            changes.add(history.change("startColumnId", before.startColumnId(), after.startColumnId()));
+        }
+        if (!before.columns().equals(after.columns())) {
+            changes.add(history.change("columns", before.columns(), after.columns()));
+        }
+        if (!before.transitions().equals(after.transitions())) {
+            changes.add(history.change("transitions", before.transitions(), after.transitions()));
+        }
+        if (!changes.isEmpty()) {
+            history.record(EventType.WORKFLOW_UPDATED, workflow.projectId(), workflow.id(),
+                    edit.projectName(), null, changes);
+        }
+        return new WorkflowDetails(workflow.projectId(), after);
+    }
+}

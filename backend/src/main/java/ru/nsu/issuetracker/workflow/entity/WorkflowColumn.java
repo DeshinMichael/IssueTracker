@@ -45,4 +45,12 @@ public class WorkflowColumn {
     public int position() {
         return position;
     }
+
+    public void rename(String name) {
+        this.name = name;
+    }
+
+    public void moveTo(int position) {
+        this.position = position;
+    }
 }
