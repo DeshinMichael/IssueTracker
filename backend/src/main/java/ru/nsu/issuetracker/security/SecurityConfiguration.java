@@ -81,7 +81,7 @@ public class SecurityConfiguration {
                 .csrf(protection -> protection.csrfTokenRepository(csrf).ignoringRequestMatchers(localApi))
                 .authorizeHttpRequests(access -> access
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/invitations/{token}").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
                         .requestMatchers(api).authenticated()
                         .anyRequest().denyAll())

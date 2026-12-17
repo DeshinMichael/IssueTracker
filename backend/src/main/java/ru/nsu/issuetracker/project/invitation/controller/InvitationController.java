@@ -1,6 +1,13 @@
 package ru.nsu.issuetracker.project.invitation.controller;
 
 import java.util.UUID;
+import java.util.List;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import ru.nsu.issuetracker.project.invitation.entity.InvitationState;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,4 +33,28 @@ public class InvitationController {
     public ProjectInvitation invite(@PathVariable UUID projectId, @RequestBody CreateInvitation request) {
         return service.invite(projectId, request);
     }
+
+    @GetMapping("/projects/{projectId}/invitations")
+    public Items<ProjectInvitation> list(@PathVariable UUID projectId,
+            @RequestParam(required = false) InvitationState status) {
+        return new Items<>(service.list(projectId, status));
+    }
+
+    @DeleteMapping("/projects/{projectId}/invitations/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void revoke(@PathVariable UUID projectId, @PathVariable UUID id) {
+        service.revoke(projectId, id);
+    }
+
+    @GetMapping("/invitations")
+    public Items<InvitationService.Incoming> incoming() {
+        return new Items<>(service.incoming());
+    }
+
+    @GetMapping("/invitations/{token}")
+    public ResponseEntity<InvitationService.Preview> preview(@PathVariable String token) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.preview(token));
+    }
+
+    public record Items<T>(List<T> items) { }
 }

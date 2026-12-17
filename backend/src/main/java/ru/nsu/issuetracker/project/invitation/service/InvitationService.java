@@ -1,6 +1,9 @@
 package ru.nsu.issuetracker.project.invitation.service;
 
 import java.time.Instant;
+import java.util.List;
+import ru.nsu.issuetracker.project.invitation.dto.ProjectInvitation.Reference;
+import ru.nsu.issuetracker.project.invitation.entity.InvitationState;
 import java.util.UUID;
 import jakarta.validation.Validator;
 import org.springframework.context.ApplicationEventPublisher;
@@ -77,6 +80,60 @@ public class InvitationService {
         events.publishEvent(new SendLink(invitation, token));
         return ProjectInvitation.from(invitation);
     }
+
+    @Transactional(readOnly = true)
+    public List<ProjectInvitation> list(UUID projectId, InvitationState status) {
+        access.require(projectId, ProjectAction.INVITE_MEMBER, PermissionScope.project(projectId));
+        return invitations.findByProjectIdOrderByCreatedAtDesc(projectId).stream()
+                .map(ProjectInvitation::from).filter(item -> status == null || item.status() == status).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Incoming> incoming() {
+        var user = users.findById(actor.id()).orElseThrow();
+        return invitations.incoming(user.id(), user.email(), Instant.now()).stream().map(i -> {
+            var project = i.project();
+            var details = ProjectInvitation.from(i);
+            return new Incoming(i.id(), new ProjectInfo(project.id(), project.name(), project.description()),
+                    details.role(), details.invitedBy(), i.expiresAt());
+        }).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Preview preview(String token) {
+        var invitation = invitations.findByTokenHash(InvitationToken.hash(token)).orElseThrow(InvitationService::missing);
+        var project = invitation.project();
+        return new Preview(invitation.id(), new Reference(project.id(), project.name()),
+                new Reference(invitation.roleId(), invitation.roleName()), invitation.status(Instant.now()),
+                invitation.expiresAt());
+    }
+
+    @Transactional
+    public void revoke(UUID projectId, UUID id) {
+        activeForManager(projectId, id).revoke();
+    }
+
+    private Invitation activeForManager(UUID projectId, UUID id) {
+        access.lockForChange(projectId, ProjectAction.INVITE_MEMBER, PermissionScope.project(projectId));
+        var invitation = invitations.findById(id).filter(i -> i.project().id().equals(projectId))
+                .orElseThrow(InvitationService::missing);
+        requirePending(invitation);
+        return invitation;
+    }
+
+    static void requirePending(Invitation invitation) {
+        if (invitation.status(Instant.now()) != InvitationState.PENDING) {
+            throw new ProjectRoleException(409, "CONFLICT_STATE", "Приглашение больше не активно");
+        }
+    }
+
+    static ProjectRoleException missing() {
+        return new ProjectRoleException(404, "INVITATION_NOT_FOUND", "Приглашение не найдено");
+    }
+
+    public record ProjectInfo(UUID id, String name, String description) { }
+    public record Incoming(UUID id, ProjectInfo project, Reference role, Reference invitedBy, Instant expiresAt) { }
+    public record Preview(UUID id, Reference project, Reference role, InvitationState status, Instant expiresAt) { }
 
     public record SendLink(Invitation invitation, String token) { }
 }
