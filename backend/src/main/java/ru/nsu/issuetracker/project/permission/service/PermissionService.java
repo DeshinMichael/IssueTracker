@@ -1,15 +1,20 @@
 package ru.nsu.issuetracker.project.permission.service;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import ru.nsu.issuetracker.project.api.PermissionScope;
+import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.api.ProjectContext;
 import ru.nsu.issuetracker.project.api.ScopeKind;
+import ru.nsu.issuetracker.project.api.WorkflowPermissions;
 import ru.nsu.issuetracker.project.management.exception.ProjectRoleException;
 import ru.nsu.issuetracker.project.membership.repository.ProjectMemberRepository;
 import ru.nsu.issuetracker.project.permission.dto.PermissionInput;
@@ -17,19 +22,24 @@ import ru.nsu.issuetracker.project.permission.entity.PermissionMatrix;
 import ru.nsu.issuetracker.project.permission.entity.PermissionRule;
 import ru.nsu.issuetracker.project.permission.repository.PermissionRuleRepository;
 import ru.nsu.issuetracker.project.role.entity.ProjectRole;
+import ru.nsu.issuetracker.project.role.repository.ProjectRoleRepository;
 import ru.nsu.issuetracker.security.api.CurrentActor;
 import ru.nsu.issuetracker.workflow.api.WorkflowQueries;
 import tools.jackson.databind.JsonNode;
 
 @Service
-public class PermissionService {
+public class PermissionService implements WorkflowPermissions {
+    private final ProjectAccess access;
+    private final ProjectRoleRepository roles;
     private final PermissionRuleRepository rules;
     private final ProjectMemberRepository members;
     private final WorkflowQueries workflows;
     private final CurrentActor actor;
 
     public PermissionService(PermissionRuleRepository rules, ProjectMemberRepository members,
-            WorkflowQueries workflows, CurrentActor actor) {
+            WorkflowQueries workflows, CurrentActor actor, ProjectAccess access, ProjectRoleRepository roles) {
+        this.access = access;
+        this.roles = roles;
         this.rules = rules;
         this.members = members;
         this.workflows = workflows;
@@ -123,5 +133,61 @@ public class PermissionService {
             }
         }
         throw new ProjectRoleException(404, rule.scopeType() + "_NOT_FOUND", "Объект не найден в проекте");
+    }
+
+    @Override
+    public void setAllowedRoles(PermissionScope transition, Set<UUID> selected) {
+        var project = transition.projectId();
+        var permissions = rules.findByProject(project);
+        var changes = new LinkedHashMap<UUID, List<PermissionRule>>();
+        var grant = new PermissionRule(ProjectAction.MOVE_TASK, ScopeKind.TRANSITION, transition.resourceId(), List.of());
+        boolean grantsAccess = false;
+        var unknown = new HashSet<>(selected);
+        for (var role : roles.findByProjectIdOrderByName(project)) {
+            boolean allowed = unknown.remove(role.id());
+            if (role.hasAllPermissions()) {
+                continue;
+            }
+            var before = permissions.getOrDefault(role.id(), List.of());
+            if (allowed == new PermissionMatrix(before).includes(ProjectAction.MOVE_TASK, transition)) {
+                continue;
+            }
+            var after = new ArrayList<>(before);
+            if (allowed) {
+                grantsAccess = true;
+                after.add(grant);
+            } else {
+                after.removeIf(rule -> rule.action() == ProjectAction.MOVE_TASK && rule.scopeType() == ScopeKind.TRANSITION
+                        && rule.scopeId().equals(transition.resourceId()));
+                if (new PermissionMatrix(after).includes(ProjectAction.MOVE_TASK, transition)) {
+                    throw new ProjectRoleException(400, "VALIDATION_ERROR", "Роль имеет право проекта или колонки");
+                }
+            }
+            changes.put(role.id(), after);
+        }
+        if (!unknown.isEmpty()) {
+            throw new ProjectRoleException(404, "ROLE_NOT_FOUND", "Роль не найдена");
+        }
+        if (changes.isEmpty()) {
+            return;
+        }
+        var context = access.require(project, ProjectAction.MANAGE_COLUMN_PERMISSIONS, transition);
+        if (grantsAccess && !context.hasAllPermissions()) {
+            var matrix = new PermissionMatrix(permissions.getOrDefault(context.roleId(), List.of()));
+            if (!matrix.canGrant(grant, transition, actor.id())) {
+                throw new AccessDeniedException("Cannot grant transition");
+            }
+        }
+        changes.forEach(rules::replace);
+    }
+
+    @Override
+    public void removeScope(PermissionScope scope) {
+        rules.removeScope(scope);
+    }
+
+    @Override
+    public void removeCreationRules(UUID projectId, UUID previousStart) {
+        rules.removeCreationRules(projectId, previousStart);
     }
 }

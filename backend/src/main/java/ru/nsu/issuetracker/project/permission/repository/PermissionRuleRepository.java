@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.api.ScopeKind;
 import ru.nsu.issuetracker.project.permission.entity.PermissionRule;
@@ -65,5 +66,20 @@ public class PermissionRuleRepository {
             statement.setObject(4, rule.scopeId());
             statement.setArray(5, statement.getConnection().createArrayOf("uuid", rule.userRestrictions().toArray()));
         });
+    }
+
+    public void removeScope(PermissionScope scope) {
+        jdbc.update("""
+                DELETE FROM permission_rules p USING roles r
+                WHERE p.role_id = r.id AND r.project_id = ? AND p.scope_type = ? AND p.scope_id = ?
+                """, scope.projectId(), scope.kind().name(), scope.resourceId());
+    }
+
+    public void removeCreationRules(UUID projectId, UUID previousStart) {
+        jdbc.update("""
+                DELETE FROM permission_rules p USING roles r
+                WHERE p.role_id = r.id AND r.project_id = ? AND p.scope_type = 'COLUMN'
+                    AND p.scope_id = ? AND p.action = 'CREATE_TASK'
+                """, projectId, previousStart);
     }
 }

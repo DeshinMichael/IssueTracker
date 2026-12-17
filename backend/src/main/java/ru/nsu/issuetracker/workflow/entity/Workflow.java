@@ -37,4 +37,8 @@ public class Workflow {
     public UUID startColumnId() {
         return startColumnId;
     }
+
+    public void startAt(UUID columnId) {
+        startColumnId = columnId;
+    }
 }

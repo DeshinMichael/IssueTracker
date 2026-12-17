@@ -26,6 +26,7 @@ class AuthRestartTest extends PostgresTestSupport {
         String project;
         String task;
         String target;
+        String returnId;
         List<Map<String, Object>> history;
         try (var app = start()) {
             int port = app.getWebServer().getPort();
@@ -50,11 +51,15 @@ class AuthRestartTest extends PostgresTestSupport {
             var moved = send(client, port, "/api/projects/" + project + "/tasks/" + task + "/move", cookie, token,
                     "{\"expectedColumnId\":\"" + start + "\",\"targetColumnId\":\"" + target + "\"}");
             assertThat(moved.statusCode()).isEqualTo(200);
+            var back = send(client, port, "/api/projects/" + project + "/workflow/transitions", cookie, token,
+                    json.writeValueAsString(Map.of("sourceId", target, "targetId", start, "kind", "BACKWARD")));
+            assertThat(back.statusCode()).isEqualTo(201);
+            returnId = json.readTree(back.body()).get("id").asString();
             history = app.getBean(JdbcTemplate.class).queryForList(
                     "SELECT * FROM activity_events WHERE project_id = ? ORDER BY occurred_at, id", UUID.fromString(project));
-            assertThat(history).hasSize(3);
+            assertThat(history).hasSize(4);
             assertThat(history.stream().map(event -> event.get("event_type")).toList())
-                    .containsExactly("PROJECT_CREATED", "TASK_CREATED", "TASK_MOVED");
+                    .containsExactly("PROJECT_CREATED", "TASK_CREATED", "TASK_MOVED", "WORKFLOW_UPDATED");
         }
         try (var app = start()) {
             int port = app.getWebServer().getPort();
@@ -70,6 +75,11 @@ class AuthRestartTest extends PostgresTestSupport {
             assertThat(board.statusCode()).isEqualTo(200);
             assertThat(json.readTree(board.body()).get("project").get("id").asString()).isEqualTo(project);
             assertThat(json.readTree(board.body()).get("tasks").get(0).get("columnId").asString()).isEqualTo(target);
+            var workflow = json.readTree(board.body()).get("workflow");
+            assertThat(workflow.get("transitions").values()).anySatisfy(edge -> {
+                assertThat(edge.get("id").asString()).isEqualTo(returnId);
+                assertThat(edge.get("kind").asString()).isEqualTo("BACKWARD");
+            });
             var details = send(client, port, "/api/projects/" + project + "/tasks/" + task, cookie, null, null);
             assertThat(details.statusCode()).isEqualTo(200);
             var saved = json.readTree(details.body());

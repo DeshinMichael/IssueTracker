@@ -3,6 +3,8 @@ package ru.nsu.issuetracker.workflow.entity;
 import java.util.UUID;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
@@ -22,11 +24,12 @@ public class WorkflowTransition {
     private UUID targetId;
 
     @Column(nullable = false, length = 20)
-    private String kind;
+    @Enumerated(EnumType.STRING)
+    private TransitionKind kind;
 
     protected WorkflowTransition() { }
 
-    public WorkflowTransition(UUID id, UUID workflowId, UUID sourceId, UUID targetId, String kind) {
+    public WorkflowTransition(UUID id, UUID workflowId, UUID sourceId, UUID targetId, TransitionKind kind) {
         this.id = id;
         this.workflowId = workflowId;
         this.sourceId = sourceId;
@@ -50,7 +53,11 @@ public class WorkflowTransition {
         return targetId;
     }
 
-    public String kind() {
+    public TransitionKind kind() {
         return kind;
+    }
+
+    public void changeKind(TransitionKind kind) {
+        this.kind = kind;
     }
 }
