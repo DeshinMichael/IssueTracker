@@ -26,6 +26,8 @@ npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
 
 Откройте [приложение](http://127.0.0.1:5173/projects). Сервер: `127.0.0.1:8080`, БД: `127.0.0.1:55432`.
 
+Локальные письма остаются в [Mailpit](http://127.0.0.1:8025). Для другого SMTP-сервера задайте `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT` и `MAIL_FROM` в окружении бэкенда. Адрес приложения в ссылках задаёт `FRONTEND_URL` (по умолчанию `http://127.0.0.1:5173`).
+
 На Linux и macOS используйте `./mvnw` и `npm`.
 
 ## Настройки
@@ -38,7 +40,7 @@ npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
 
 ## Остановка и проверки
 
-Остановка БД: `docker compose stop` из корня. `docker compose down -v` удаляет данные.
+Команда `docker compose stop` из корня останавливает БД и Mailpit. `docker compose down -v` удаляет данные.
 
 Из `backend`: `./mvnw verify` или `.\mvnw.cmd verify`.
 

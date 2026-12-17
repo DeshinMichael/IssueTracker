@@ -19,5 +19,7 @@ public interface ProjectRoleRepository extends JpaRepository<ProjectRole, UUID> 
 
     Optional<ProjectRole> findByProjectIdAndId(UUID projectId, UUID id);
 
+    Optional<ProjectRole> findByProjectIdAndIsSystemTrueAndHasAllPermissionsFalse(UUID projectId);
+
     List<ProjectRole> findByProjectIdOrderByName(UUID projectId);
 }
