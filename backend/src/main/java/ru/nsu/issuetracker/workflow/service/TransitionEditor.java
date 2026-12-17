@@ -42,10 +42,7 @@ class TransitionEditor {
         var kind = input.data().has("kind") ? input.kind() : TransitionKind.FORWARD;
         var edge = transitions.save(new WorkflowTransition(UUID.randomUUID(), workflow.id(), source, target, kind));
         if (input.data().hasNonNull("allowedRoleIds")) {
-            var roles = input.allowedRoles();
-            if (!roles.isEmpty()) {
-                permissions.setAllowedRoles(scope(workflow, edge), roles);
-            }
+            permissions.setAllowedRoles(scope(workflow, edge), input.allowedRoles());
         }
         return edge.id();
     }

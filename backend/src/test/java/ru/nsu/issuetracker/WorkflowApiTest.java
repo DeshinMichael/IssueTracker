@@ -332,7 +332,9 @@ class WorkflowApiTest extends PostgresTestSupport {
         jdbc.update("INSERT INTO permission_rules VALUES (?, 'MANAGE_COLUMN_PERMISSIONS', 'COLUMN', ?, '{}')",
                 memberRole, UUID.fromString(column(initial, 0)));
         send(member, patch(url + "/" + edge), Map.of("allowedRoleIds", List.of(memberRole)), 403);
+        send(admin, patch(url + "/" + otherEdge), Map.of("allowedRoleIds", List.of(memberRole)), 200);
         send(member, patch(url + "/" + otherEdge), Map.of("allowedRoleIds", List.of()), 403);
+        send(admin, patch(url + "/" + otherEdge), Map.of("allowedRoleIds", List.of()), 200);
         send(member, patch(url + "/" + edge), Map.of("kind", "BACKWARD"), 403);
         send(admin, patch(url + "/" + edge), Map.of("allowedRoleIds", List.of(memberRole)), 200);
         send(member, patch(url + "/" + edge), Map.of("allowedRoleIds", List.of()), 200);

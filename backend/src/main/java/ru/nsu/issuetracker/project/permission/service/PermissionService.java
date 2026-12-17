@@ -2,6 +2,7 @@ package ru.nsu.issuetracker.project.permission.service;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -137,9 +138,10 @@ public class PermissionService implements WorkflowPermissions {
     @Override
     public void setAllowedRoles(PermissionScope transition, Set<UUID> selected) {
         var project = transition.projectId();
-        var context = access.require(project, ProjectAction.MANAGE_COLUMN_PERMISSIONS, transition);
         var permissions = rules.findByProject(project);
-        var matrix = new PermissionMatrix(permissions.getOrDefault(context.roleId(), List.of()));
+        var changes = new LinkedHashMap<UUID, List<PermissionRule>>();
+        var grant = new PermissionRule(ProjectAction.MOVE_TASK, ScopeKind.TRANSITION, transition.resourceId(), List.of());
+        boolean grantsAccess = false;
         var unknown = new HashSet<>(selected);
         for (var role : roles.findByProjectIdOrderByName(project)) {
             boolean allowed = unknown.remove(role.id());
@@ -152,11 +154,7 @@ public class PermissionService implements WorkflowPermissions {
             }
             var after = new ArrayList<>(before);
             if (allowed) {
-                var grant = new PermissionRule(ProjectAction.MOVE_TASK, ScopeKind.TRANSITION,
-                        transition.resourceId(), List.of());
-                if (!context.hasAllPermissions() && !matrix.canGrant(grant, transition, actor.id())) {
-                    throw new AccessDeniedException("Cannot grant transition");
-                }
+                grantsAccess = true;
                 after.add(grant);
             } else {
                 after.removeIf(rule -> rule.action() == ProjectAction.MOVE_TASK && rule.scopeType() == ScopeKind.TRANSITION
@@ -165,11 +163,22 @@ public class PermissionService implements WorkflowPermissions {
                     throw new ProjectRoleException(400, "VALIDATION_ERROR", "Роль имеет право проекта или колонки");
                 }
             }
-            rules.replace(role.id(), after);
+            changes.put(role.id(), after);
         }
         if (!unknown.isEmpty()) {
             throw new ProjectRoleException(404, "ROLE_NOT_FOUND", "Роль не найдена");
         }
+        if (changes.isEmpty()) {
+            return;
+        }
+        var context = access.require(project, ProjectAction.MANAGE_COLUMN_PERMISSIONS, transition);
+        if (grantsAccess && !context.hasAllPermissions()) {
+            var matrix = new PermissionMatrix(permissions.getOrDefault(context.roleId(), List.of()));
+            if (!matrix.canGrant(grant, transition, actor.id())) {
+                throw new AccessDeniedException("Cannot grant transition");
+            }
+        }
+        changes.forEach(rules::replace);
     }
 
     @Override
