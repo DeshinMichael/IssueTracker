@@ -12,6 +12,9 @@ import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.workflow.api.TransitionNotAllowedException;
 import ru.nsu.issuetracker.workflow.api.WorkflowBoard;
 import ru.nsu.issuetracker.workflow.api.WorkflowQueries;
+import ru.nsu.issuetracker.project.api.ProjectAction;
+import ru.nsu.issuetracker.workflow.dto.WorkflowDetails;
+import ru.nsu.issuetracker.workflow.entity.TransitionKind;
 import ru.nsu.issuetracker.workflow.entity.Workflow;
 import ru.nsu.issuetracker.workflow.entity.WorkflowColumn;
 import ru.nsu.issuetracker.workflow.entity.WorkflowTransition;
@@ -44,8 +47,14 @@ public class WorkflowService implements InitialWorkflow, WorkflowQueries {
         workflows.save(new Workflow(workflowId, projectId, start.id()));
         columns.saveAll(List.of(start, progress, done));
         transitions.saveAll(List.of(
-                new WorkflowTransition(UUID.randomUUID(), workflowId, start.id(), progress.id(), "FORWARD"),
-                new WorkflowTransition(UUID.randomUUID(), workflowId, progress.id(), done.id(), "FORWARD")));
+                new WorkflowTransition(UUID.randomUUID(), workflowId, start.id(), progress.id(), TransitionKind.FORWARD),
+                new WorkflowTransition(UUID.randomUUID(), workflowId, progress.id(), done.id(), TransitionKind.FORWARD)));
+    }
+
+    @Transactional(readOnly = true)
+    public WorkflowDetails details(UUID projectId) {
+        access.require(projectId, ProjectAction.VIEW_BOARD, PermissionScope.project(projectId));
+        return new WorkflowDetails(projectId, board(projectId));
     }
 
     @Override
@@ -58,7 +67,7 @@ public class WorkflowService implements InitialWorkflow, WorkflowQueries {
                 .map(edge -> PermissionScope.transition(projectId, edge.id(), edge.sourceId())).toList());
         var boardTransitions = edges.stream()
                 .map(transition -> new WorkflowBoard.TransitionDetails(transition.id(), transition.sourceId(),
-                        transition.targetId(), transition.kind(), allowed.get(transition.id()))).toList();
+                        transition.targetId(), transition.kind().apiName(), allowed.get(transition.id()))).toList();
         return new WorkflowBoard(workflow.id(), workflow.startColumnId(), boardColumns, boardTransitions);
     }
 
