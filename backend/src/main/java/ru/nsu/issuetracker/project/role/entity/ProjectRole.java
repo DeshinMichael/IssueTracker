@@ -43,6 +43,11 @@ public class ProjectRole {
         this.hasAllPermissions = hasAllPermissions;
     }
 
+    public void update(String name, String description) {
+        this.name = name;
+        this.description = description;
+    }
+
     public boolean isSystem() {
         return isSystem;
     }

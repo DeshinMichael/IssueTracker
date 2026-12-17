@@ -13,6 +13,8 @@ import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.api.ProjectMembers;
+import ru.nsu.issuetracker.project.api.ProjectContext;
+import ru.nsu.issuetracker.project.permission.service.PermissionService;
 import ru.nsu.issuetracker.project.management.exception.ProjectRoleException;
 import ru.nsu.issuetracker.project.management.exception.ProjectValidationException;
 import ru.nsu.issuetracker.project.membership.dto.MemberDetails;
@@ -28,8 +30,11 @@ public class ProjectMemberService implements ProjectMembers {
     private final ProjectRoleRepository roles;
     private final HistoryWriter history;
 
+    private final PermissionService permissions;
+
     public ProjectMemberService(ProjectMemberRepository members, ProjectAccess access,
-            ProjectRoleRepository roles, HistoryWriter history) {
+            ProjectRoleRepository roles, HistoryWriter history, PermissionService permissions) {
+        this.permissions = permissions;
         this.roles = roles;
         this.history = history;
         this.members = members;
@@ -44,28 +49,29 @@ public class ProjectMemberService implements ProjectMembers {
 
     @Transactional
     public MemberDetails assign(UUID projectId, UUID userId, UUID roleId) {
-        access.lockForChange(projectId, ProjectAction.MANAGE_PROJECT_PERMISSIONS, PermissionScope.project(projectId));
+        var context = access.lockForChange(projectId, ProjectAction.MANAGE_PROJECT_PERMISSIONS, PermissionScope.project(projectId));
         if (roleId == null) {
             throw new ProjectValidationException(List.of(new ApiError.FieldError("roleId", "REQUIRED", "Укажите роль")));
         }
         var role = roles.findByProjectIdAndId(projectId, roleId)
                 .orElseThrow(() -> new ProjectRoleException(404, "ROLE_NOT_FOUND", "Роль не найдена"));
-        return assignMembers(role, Set.of(userId)).getFirst();
+        return assignMembers(context, role, Set.of(userId)).getFirst();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void assignInitialRoles(ProjectRole role, List<UUID> userIds) {
-        access.require(role.projectId(), ProjectAction.MANAGE_PROJECT_PERMISSIONS, PermissionScope.project(role.projectId()));
-        assignMembers(role, Set.copyOf(userIds));
+        var context = access.require(role.projectId(), ProjectAction.MANAGE_PROJECT_PERMISSIONS, PermissionScope.project(role.projectId()));
+        assignMembers(context, role, Set.copyOf(userIds));
     }
 
-    private List<MemberDetails> assignMembers(ProjectRole role, Set<UUID> userIds) {
+    private List<MemberDetails> assignMembers(ProjectContext context, ProjectRole role, Set<UUID> userIds) {
         var projectId = role.projectId();
         var rows = members.findMembers(projectId, userIds);
         if (rows.size() != userIds.size()) {
             throw new ProjectRoleException(404, "MEMBER_NOT_FOUND", "Участник не найден");
         }
         long demotions = rows.stream().filter(row -> row.role().hasAllPermissions()).count();
+        permissions.requireAssignment(context, role, demotions > 0);
         if (!role.hasAllPermissions() && demotions > 0 && demotions >= members.countAdmins(projectId)) {
             throw new ProjectRoleException(409, "LAST_PROJECT_ADMIN", "В проекте должен остаться администратор");
         }

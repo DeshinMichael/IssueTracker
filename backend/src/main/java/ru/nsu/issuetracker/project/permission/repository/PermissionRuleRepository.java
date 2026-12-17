@@ -1,6 +1,7 @@
 package ru.nsu.issuetracker.project.permission.repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -23,6 +24,11 @@ public class PermissionRuleRepository {
                 """, (row, index) -> new PermissionRule(ProjectAction.valueOf(row.getString(1)),
                 ScopeKind.valueOf(row.getString(2)), row.getObject(3, UUID.class),
                 List.of((UUID[]) row.getArray(4).getArray())), roleId);
+    }
+
+    public Optional<UUID> taskColumn(UUID projectId, UUID taskId) {
+        return jdbc.queryForList("SELECT column_id FROM tasks WHERE project_id = ? AND id = ?",
+                UUID.class, projectId, taskId).stream().findFirst();
     }
 
     public void replace(UUID roleId, List<PermissionRule> rules) {
