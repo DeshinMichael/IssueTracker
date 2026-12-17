@@ -12,6 +12,8 @@ import ru.nsu.issuetracker.project.api.ProjectContext;
 import ru.nsu.issuetracker.project.api.ScopeKind;
 import ru.nsu.issuetracker.project.management.exception.ProjectNotFoundException;
 import ru.nsu.issuetracker.project.management.repository.ProjectRepository;
+import ru.nsu.issuetracker.project.permission.entity.PermissionMatrix;
+import ru.nsu.issuetracker.project.permission.repository.PermissionRuleRepository;
 import ru.nsu.issuetracker.security.api.CurrentActor;
 
 @Service
@@ -19,8 +21,10 @@ import ru.nsu.issuetracker.security.api.CurrentActor;
 public class ProjectAccessService implements ProjectAccess {
     private final ProjectRepository projects;
     private final CurrentActor currentUser;
+    private final PermissionRuleRepository rules;
 
-    public ProjectAccessService(ProjectRepository projects, CurrentActor currentUser) {
+    public ProjectAccessService(ProjectRepository projects, CurrentActor currentUser, PermissionRuleRepository rules) {
+        this.rules = rules;
         this.projects = projects;
         this.currentUser = currentUser;
     }
@@ -29,18 +33,18 @@ public class ProjectAccessService implements ProjectAccess {
     public ProjectContext require(UUID projectId, ProjectAction action, PermissionScope scope) {
         var access = projects.findAccessibleProject(projectId, currentUser.id())
                 .orElseThrow(ProjectNotFoundException::new);
-        var expectedKind = switch (action) {
-            case VIEW_TASK -> ScopeKind.TASK;
-            case VIEW_BOARD, VIEW_ROLES, VIEW_MEMBERS, CREATE_TASK, MOVE_TASK, CREATE_ROLE,
-                    MANAGE_PROJECT_PERMISSIONS -> ScopeKind.PROJECT;
-        };
         boolean basicAccess = switch (action) {
             case VIEW_BOARD, VIEW_TASK, VIEW_ROLES, VIEW_MEMBERS -> true;
             default -> false;
         };
-        if ((!basicAccess && !access.role().hasAllPermissions()) || !projectId.equals(scope.projectId())
-                || scope.kind() != expectedKind || scope.resourceId() == null
-                || (expectedKind == ScopeKind.PROJECT && !projectId.equals(scope.resourceId()))) {
+        if (!projectId.equals(scope.projectId()) || scope.kind() == null || !action.supports(scope.kind())
+                || scope.resourceId() == null
+                || (scope.kind() == ScopeKind.PROJECT && !projectId.equals(scope.resourceId()))) {
+            throw new AccessDeniedException("Invalid scope");
+        }
+        if (!basicAccess && !access.role().hasAllPermissions()
+                && (action == ProjectAction.DELETE_PROJECT || !new PermissionMatrix(rules.findByRole(access.role().id()))
+                        .allows(action, scope, currentUser.id()))) {
             throw new AccessDeniedException("Action is not granted");
         }
         var project = access.project();
