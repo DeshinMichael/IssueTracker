@@ -1,6 +1,9 @@
 package ru.nsu.issuetracker.project.invitation.repository;
 
 import java.time.Instant;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.project.invitation.entity.DeliveryStatus;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,4 +41,9 @@ public interface InvitationRepository extends JpaRepository<Invitation, UUID> {
             where i.project.id = :projectId and i.email = :email and i.status = PENDING
             """)
     boolean hasPending(UUID projectId, String email);
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Modifying
+    @Query("update Invitation i set i.deliveryStatus = :status where i.id = :id and i.tokenHash = :hash")
+    void finishDelivery(UUID id, String hash, DeliveryStatus status);
 }

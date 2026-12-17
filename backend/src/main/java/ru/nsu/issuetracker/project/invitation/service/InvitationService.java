@@ -174,5 +174,16 @@ public class InvitationService {
     public record Incoming(UUID id, ProjectInfo project, Reference role, Reference invitedBy, Instant expiresAt) { }
     public record Preview(UUID id, Reference project, Reference role, InvitationState status, Instant expiresAt) { }
 
-    public record SendLink(Invitation invitation, String token) { }
+    @Transactional
+    public ProjectInvitation resend(UUID projectId, UUID id) {
+        var invitation = activeForManager(projectId, id);
+        var token = InvitationToken.generate();
+        invitation.prepareDelivery(InvitationToken.hash(token));
+        events.publishEvent(new SendLink(invitation, token));
+        return ProjectInvitation.from(invitation);
+    }
+
+    public record SendLink(Invitation invitation, String token) {
+        public String hash() { return InvitationToken.hash(token); }
+    }
 }

@@ -47,6 +47,11 @@ public class InvitationController {
         service.revoke(projectId, id);
     }
 
+    @PostMapping("/projects/{projectId}/invitations/{id}/resend")
+    public ProjectInvitation resend(@PathVariable UUID projectId, @PathVariable UUID id) {
+        return service.resend(projectId, id);
+    }
+
     @GetMapping("/invitations")
     public Items<InvitationService.Incoming> incoming() {
         return new Items<>(service.incoming());
