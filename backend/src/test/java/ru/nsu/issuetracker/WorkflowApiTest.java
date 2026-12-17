@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -89,6 +90,56 @@ class WorkflowApiTest extends PostgresTestSupport {
         return request(actor, request.contentType("application/json").content(json.writeValueAsString(data)), status);
     }
 
+    @Test
+    void keepsForwardAndBackwardIndependentAndRejectsBrokenPaths() throws Exception {
+        var initial = graph();
+        var url = path + "/workflow/transitions";
+        var first = initial.get("transitions").get(0);
+        var data = Map.of("sourceId", column(initial, 2), "targetId", column(initial, 0), "kind", "BACKWARD",
+                "allowedRoleIds", List.of(memberRole));
+        var back = send(admin, post(url), data, 201);
+        var backUrl = url + "/" + back.get("id").asString();
+        assertThat(back.get("kind").asString()).isEqualTo("BACKWARD");
+        assertThat(back.get("allowedRoleIds").get(0).asString()).isEqualTo(memberRole.toString());
+        send(admin, post(url), data, 409);
+        send(member, patch(backUrl), Map.of("allowedRoleIds", List.of()), 403);
+        var forwardUrl = url + "/" + first.get("id").asString();
+        assertThat(request(admin, delete(forwardUrl), 422).get("code").asString()).isEqualTo("INVALID_RETURN");
+        assertThat(graph().get("transitions").get(0)).isEqualTo(first);
+        assertThat(workflowEvents()).isOne();
+        request(admin, delete(backUrl), 204);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM permission_rules WHERE role_id = ?", Long.class, memberRole))
+                .isZero();
+        request(admin, delete(forwardUrl), 204);
+    }
+
+    @Test
+    void preservesRestrictionsAndRejectsExcludingAnInheritedGrant() throws Exception {
+        var initial = graph();
+        var edge = initial.get("transitions").get(0);
+        var id = UUID.fromString(edge.get("id").asString());
+        var url = path + "/workflow/transitions/" + id;
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'MOVE_TASK', 'TRANSITION', ?, ARRAY[?]::uuid[])",
+                memberRole, id, member);
+        send(admin, patch(url), Map.of("allowedRoleIds", List.of(memberRole)), 200);
+        assertThat(jdbc.queryForObject("SELECT user_restrictions[1] FROM permission_rules WHERE role_id = ?",
+                UUID.class, memberRole)).isEqualTo(member);
+        send(admin, patch(url), Map.of("allowedRoleIds", List.of()), 200);
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'MOVE_TASK', 'PROJECT', ?, '{}')", memberRole, project);
+        send(admin, patch(url), Map.of("allowedRoleIds", List.of()), 400);
+        send(admin, patch(url), Map.of("allowedRoleIds", List.of(memberRole)), 200);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM permission_rules WHERE role_id = ?", Long.class, memberRole))
+                .isOne();
+    }
+
+    private JsonNode graph() throws Exception {
+        return request(admin, get(path + "/workflow"), 200);
+    }
+
+    private String column(JsonNode graph, int index) {
+        return graph.get("columns").get(index).get("id").asString();
+    }
+
     private UUID user() {
         var id = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, display_name, email, password_hash) VALUES (?, 'User', ?, 'hash')",
@@ -106,6 +157,6 @@ class WorkflowApiTest extends PostgresTestSupport {
         var response = mvc.perform(request.with(authentication(auth)).with(csrf().asHeader())).andReturn().getResponse();
         var body = response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         assertThat(response.getStatus()).as(body).isEqualTo(status);
-        return json.readTree(body);
+        return body.isEmpty() ? null : json.readTree(body);
     }
 }

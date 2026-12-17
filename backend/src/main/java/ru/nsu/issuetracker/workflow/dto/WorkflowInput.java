@@ -1,7 +1,9 @@
 package ru.nsu.issuetracker.workflow.dto;
 
+import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import ru.nsu.issuetracker.workflow.entity.TransitionKind;
 import tools.jackson.databind.JsonNode;
 
 import static ru.nsu.issuetracker.workflow.api.WorkflowException.badRequest;
@@ -67,5 +69,30 @@ public record WorkflowInput(JsonNode data) {
             throw invalid("position", "INVALID_FORMAT");
         }
         return value.asInt();
+    }
+
+    public TransitionKind kind() {
+        return switch (text("kind")) {
+            case "FORWARD" -> TransitionKind.FORWARD;
+            case "BACKWARD" -> TransitionKind.RETURN;
+            default -> throw invalid("kind", "UNSUPPORTED_VALUE");
+        };
+    }
+
+    public Set<UUID> allowedRoles() {
+        var ids = data.path("allowedRoleIds");
+        if (!ids.isArray()) {
+            throw invalid("allowedRoleIds", "INVALID_FORMAT");
+        }
+        var result = new HashSet<UUID>();
+        for (var node : ids) {
+            if (!node.isString()) {
+                throw badRequest();
+            }
+            if (!result.add(uuid(node.asString()))) {
+                throw invalid("allowedRoleIds", "DUPLICATE");
+            }
+        }
+        return result;
     }
 }

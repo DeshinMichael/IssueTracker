@@ -56,4 +56,8 @@ public class WorkflowTransition {
     public TransitionKind kind() {
         return kind;
     }
+
+    public void changeKind(TransitionKind kind) {
+        this.kind = kind;
+    }
 }

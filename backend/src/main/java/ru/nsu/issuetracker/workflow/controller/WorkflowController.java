@@ -3,6 +3,7 @@ package ru.nsu.issuetracker.workflow.controller;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -53,6 +54,24 @@ public class WorkflowController {
     @PatchMapping("/start-column")
     public WorkflowDetails start(@PathVariable UUID projectId, @RequestBody JsonNode data) {
         return editor.start(projectId, new WorkflowInput(data));
+    }
+
+    @PostMapping("/transitions")
+    @ResponseStatus(HttpStatus.CREATED)
+    public WorkflowBoard.TransitionDetails createTransition(@PathVariable UUID projectId, @RequestBody JsonNode data) {
+        return editor.saveTransition(projectId, null, new WorkflowInput(data));
+    }
+
+    @PatchMapping("/transitions/{transitionId}")
+    public WorkflowBoard.TransitionDetails updateTransition(@PathVariable UUID projectId,
+            @PathVariable UUID transitionId, @RequestBody JsonNode data) {
+        return editor.saveTransition(projectId, transitionId, new WorkflowInput(data));
+    }
+
+    @DeleteMapping("/transitions/{transitionId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteTransition(@PathVariable UUID projectId, @PathVariable UUID transitionId) {
+        editor.deleteTransition(projectId, transitionId);
     }
 
     @ExceptionHandler(WorkflowException.class)

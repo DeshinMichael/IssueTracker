@@ -27,9 +27,12 @@ public class WorkflowEditor {
     private final ProjectAccess access;
     private final HistoryWriter history;
     private final ColumnEditor columns;
+    private final TransitionEditor edges;
 
     WorkflowEditor(WorkflowRepository workflows, WorkflowTransitionRepository transitions,
-            WorkflowService reader, ProjectAccess access, HistoryWriter history, ColumnEditor columns) {
+            WorkflowService reader, ProjectAccess access, HistoryWriter history, ColumnEditor columns,
+            TransitionEditor edges) {
+        this.edges = edges;
         this.workflows = workflows;
         this.transitions = transitions;
         this.reader = reader;
@@ -50,6 +53,24 @@ public class WorkflowEditor {
         configure(projectId);
         columns.start(edit.workflow(), input);
         return finish(edit);
+    }
+
+    public WorkflowBoard.TransitionDetails saveTransition(UUID projectId, UUID id, WorkflowInput input) {
+        var edit = begin(projectId);
+        UUID saved;
+        if (id == null) {
+            saved = edges.create(edit.workflow(), input);
+        } else {
+            edges.update(edit.workflow(), id, input);
+            saved = id;
+        }
+        return finish(edit).workflow().transitions().stream().filter(t -> t.id().equals(saved)).findFirst().orElseThrow();
+    }
+
+    public void deleteTransition(UUID projectId, UUID id) {
+        var edit = begin(projectId);
+        edges.delete(edit.workflow(), id);
+        finish(edit);
     }
 
     private void configure(UUID projectId) {
