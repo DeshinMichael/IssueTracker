@@ -298,6 +298,25 @@ class RoleApiTest extends PostgresTestSupport {
     }
 
     @Test
+    void blocksConvertingColumnAccessIntoTaskAccessViaRoleChangesAndAssignments() throws Exception {
+        var task = request(admin, post(path + "/tasks").contentType("application/json")
+                .content("{\"title\":\"Test\"}"), 201);
+        var columnRule = rule("EDIT_TASK", "COLUMN", task.get("columnId").asString());
+        var taskRule = rule("EDIT_TASK", "TASK", task.get("id").asString());
+        var manage = group(rule("MANAGE_TASK_PERMISSIONS", "PROJECT", project),
+                rule("MANAGE_PROJECT_PERMISSIONS", "PROJECT", project));
+        changeRules(admin, memberRole, Map.of("projectAndMembers", manage, "tasks", group(columnRule)), 200);
+        var role = createRole(Map.of("name", "Editor", "permissions", Map.of("tasks", group(taskRule))), 201);
+        var before = request(member, get(path + "/roles"), 200);
+        var count = eventCount();
+        changeRules(member, memberRole, Map.of("tasks", group(columnRule, taskRule)), 403);
+        assign(member, member, UUID.fromString(role.get("id").asString()), 403);
+        assertThat(roleOf(member)).isEqualTo(memberRole);
+        assertThat(request(member, get(path + "/roles"), 200)).isEqualTo(before);
+        assertThat(eventCount()).isEqualTo(count);
+    }
+
+    @Test
     void limitsWorkflowDelegationToOutgoingTransitionsAndPreservesOtherRules() throws Exception {
         var edges = request(admin, get(path + "/board"), 200).get("workflow").get("transitions");
         var first = edges.get(0);

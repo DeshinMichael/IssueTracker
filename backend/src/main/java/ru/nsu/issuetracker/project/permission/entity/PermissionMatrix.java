@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAction;
+import ru.nsu.issuetracker.project.api.ScopeKind;
 
 public record PermissionMatrix(List<PermissionRule> rules) {
     public PermissionMatrix {
@@ -21,6 +22,7 @@ public record PermissionMatrix(List<PermissionRule> rules) {
 
     public boolean canGrant(PermissionRule grant, PermissionScope scope, UUID actor) {
         return rules.stream().anyMatch(rule -> rule.action() == grant.action() && covers(rule, scope)
+                && !(rule.scopeType() == ScopeKind.COLUMN && grant.scopeType() == ScopeKind.TASK)
                 && (rule.userRestrictions().isEmpty() || (rule.userRestrictions().contains(actor)
                 && !grant.userRestrictions().isEmpty() && rule.userRestrictions().containsAll(grant.userRestrictions()))));
     }

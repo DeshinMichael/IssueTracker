@@ -34,6 +34,21 @@ class PermissionMatrixTest {
     }
 
     @Test
+    void columnAccessFollowsTheTaskLocationButCannotGrantPermanentTaskAccess() {
+        var current = new PermissionScope(project, ScopeKind.TASK, task, column);
+        var moved = new PermissionScope(project, ScopeKind.TASK, task, UUID.randomUUID());
+        var action = ProjectAction.EDIT_TASK;
+        var grant = new PermissionRule(action, ScopeKind.TASK, task, List.of());
+        var local = new PermissionMatrix(List.of(new PermissionRule(action, ScopeKind.COLUMN, column, List.of())));
+        assertThat(local.allows(action, current, actor)).isTrue();
+        assertThat(local.allows(action, moved, actor)).isFalse();
+        assertThat(local.canGrant(grant, current, actor)).isFalse();
+        var global = new PermissionMatrix(List.of(new PermissionRule(action, ScopeKind.PROJECT, project, List.of())));
+        assertThat(global.canGrant(grant, current, actor)).isTrue();
+        assertThat(new PermissionMatrix(List.of(grant)).canGrant(grant, moved, actor)).isTrue();
+    }
+
+    @Test
     void separatesHistoryFromMemberActivityAndHonorsProjectScope() {
         var matrix = new PermissionMatrix(List.of(
                 new PermissionRule(ProjectAction.VIEW_PROJECT_HISTORY, ScopeKind.PROJECT, project, List.of())));
