@@ -2,6 +2,7 @@ package ru.nsu.issuetracker.project.permission.service;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,10 @@ public class PermissionService {
         this.members = members;
         this.workflows = workflows;
         this.actor = actor;
+    }
+
+    public Map<UUID, List<PermissionRule>> readProject(UUID projectId) {
+        return rules.findByProject(projectId);
     }
 
     public List<PermissionRule> read(UUID roleId) {

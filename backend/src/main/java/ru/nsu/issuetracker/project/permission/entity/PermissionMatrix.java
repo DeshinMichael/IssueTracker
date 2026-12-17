@@ -10,6 +10,10 @@ public record PermissionMatrix(List<PermissionRule> rules) {
         rules = List.copyOf(rules);
     }
 
+    public boolean includes(ProjectAction action, PermissionScope scope) {
+        return rules.stream().anyMatch(rule -> rule.action() == action && covers(rule, scope));
+    }
+
     public boolean allows(ProjectAction action, PermissionScope scope, UUID actor) {
         return rules.stream().anyMatch(rule -> rule.action() == action && covers(rule, scope)
                 && (rule.userRestrictions().isEmpty() || rule.userRestrictions().contains(actor)));

@@ -109,7 +109,8 @@ public class ProjectRoleService {
     @Transactional(readOnly = true)
     public List<RoleDetails> list(UUID projectId) {
         access.require(projectId, ProjectAction.VIEW_ROLES, PermissionScope.project(projectId));
+        var rules = permissions.readProject(projectId);
         return roles.findByProjectIdOrderByName(projectId).stream()
-                .map(role -> RoleDetails.from(role, permissions.read(role.id()))).toList();
+                .map(role -> RoleDetails.from(role, rules.getOrDefault(role.id(), List.of()))).toList();
     }
 }

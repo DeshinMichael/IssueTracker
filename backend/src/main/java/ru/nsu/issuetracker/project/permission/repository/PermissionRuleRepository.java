@@ -1,6 +1,9 @@
 package ru.nsu.issuetracker.project.permission.repository;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,9 +24,25 @@ public class PermissionRuleRepository {
         return jdbc.query("""
                 SELECT action, scope_type, scope_id, user_restrictions FROM permission_rules
                 WHERE role_id = ? ORDER BY action, scope_type, scope_id
-                """, (row, index) -> new PermissionRule(ProjectAction.valueOf(row.getString(1)),
-                ScopeKind.valueOf(row.getString(2)), row.getObject(3, UUID.class),
-                List.of((UUID[]) row.getArray(4).getArray())), roleId);
+                """, (row, index) -> readRule(row), roleId);
+    }
+
+    public Map<UUID, List<PermissionRule>> findByProject(UUID projectId) {
+        var result = new LinkedHashMap<UUID, List<PermissionRule>>();
+        jdbc.query("""
+                SELECT p.action, p.scope_type, p.scope_id, p.user_restrictions, p.role_id
+                FROM permission_rules p JOIN roles r ON r.id = p.role_id
+                WHERE r.project_id = ? ORDER BY p.role_id, p.action, p.scope_type, p.scope_id
+                """, row -> {
+            var roleId = row.getObject(5, UUID.class);
+            result.computeIfAbsent(roleId, key -> new ArrayList<>()).add(readRule(row));
+        }, projectId);
+        return result;
+    }
+
+    private PermissionRule readRule(java.sql.ResultSet row) throws java.sql.SQLException {
+        return new PermissionRule(ProjectAction.valueOf(row.getString(1)), ScopeKind.valueOf(row.getString(2)),
+                row.getObject(3, UUID.class), List.of((UUID[]) row.getArray(4).getArray()));
     }
 
     public Optional<UUID> taskColumn(UUID projectId, UUID taskId) {

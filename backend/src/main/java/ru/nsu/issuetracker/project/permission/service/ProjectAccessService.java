@@ -1,5 +1,8 @@
 package ru.nsu.issuetracker.project.permission.service;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -27,6 +30,20 @@ public class ProjectAccessService implements ProjectAccess {
         this.rules = rules;
         this.projects = projects;
         this.currentUser = currentUser;
+    }
+
+    @Override
+    public Map<UUID, List<UUID>> allowedRoles(UUID projectId, List<PermissionScope> transitions) {
+        var matrices = new HashMap<UUID, PermissionMatrix>();
+        rules.findByProject(projectId).forEach((id, grants) -> matrices.put(id, new PermissionMatrix(grants)));
+        var result = new HashMap<UUID, List<UUID>>();
+        for (var edge : transitions) {
+            var roles = matrices.entrySet().stream()
+                    .filter(entry -> entry.getValue().includes(ProjectAction.MOVE_TASK, edge))
+                    .map(Map.Entry::getKey).sorted().toList();
+            result.put(edge.resourceId(), roles);
+        }
+        return result;
     }
 
     @Override
