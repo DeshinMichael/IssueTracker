@@ -110,20 +110,16 @@ public class PermissionService {
                 return new PermissionScope(project, ScopeKind.TASK, id, column.get());
             }
         }
-        if (rule.scopeType() == ScopeKind.COLUMN) {
-            var board = workflows.board(project);
-            if (board.columns().stream().anyMatch(column -> column.id().equals(id))) {
-                if (rule.action() == ProjectAction.CREATE_TASK && !board.startColumnId().equals(id)) {
-                    throw new ProjectRoleException(400, "VALIDATION_ERROR", "Укажите стартовую колонку");
-                }
-                return PermissionScope.column(project, id);
+        if (rule.scopeType() == ScopeKind.COLUMN && workflows.containsColumn(project, id)) {
+            if (rule.action() == ProjectAction.CREATE_TASK && !workflows.initialColumn(project).id().equals(id)) {
+                throw new ProjectRoleException(400, "VALIDATION_ERROR", "Укажите стартовую колонку");
             }
+            return PermissionScope.column(project, id);
         }
         if (rule.scopeType() == ScopeKind.TRANSITION) {
-            for (var edge : workflows.board(project).transitions()) {
-                if (edge.id().equals(id)) {
-                    return PermissionScope.transition(project, id, edge.sourceId());
-                }
+            var source = workflows.transitionSource(project, id);
+            if (source.isPresent()) {
+                return PermissionScope.transition(project, id, source.get());
             }
         }
         throw new ProjectRoleException(404, rule.scopeType() + "_NOT_FOUND", "Объект не найден в проекте");

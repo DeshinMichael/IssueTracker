@@ -25,7 +25,6 @@ public class WorkflowService implements InitialWorkflow, WorkflowQueries {
     private final WorkflowRepository workflows;
     private final WorkflowColumnRepository columns;
     private final WorkflowTransitionRepository transitions;
-
     private final ProjectAccess access;
 
     public WorkflowService(WorkflowRepository workflows, WorkflowColumnRepository columns,
@@ -72,6 +71,18 @@ public class WorkflowService implements InitialWorkflow, WorkflowQueries {
     @Override
     public Optional<WorkflowColumn> column(UUID workflowId, UUID columnId) {
         return columns.findByIdAndWorkflowId(columnId, workflowId);
+    }
+
+    @Override
+    public boolean containsColumn(UUID projectId, UUID columnId) {
+        return workflows.findByProjectId(projectId).flatMap(workflow -> column(workflow.id(), columnId)).isPresent();
+    }
+
+    @Override
+    public Optional<UUID> transitionSource(UUID projectId, UUID transitionId) {
+        return workflows.findByProjectId(projectId)
+                .flatMap(workflow -> transitions.findByIdAndWorkflowId(transitionId, workflow.id()))
+                .map(WorkflowTransition::sourceId);
     }
 
     @Override
