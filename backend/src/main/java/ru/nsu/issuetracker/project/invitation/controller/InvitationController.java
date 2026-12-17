@@ -1,6 +1,7 @@
 package ru.nsu.issuetracker.project.invitation.controller;
 
 import java.util.UUID;
+import ru.nsu.issuetracker.project.management.dto.ProjectSummary;
 import java.util.List;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -54,6 +55,18 @@ public class InvitationController {
     @GetMapping("/invitations/{token}")
     public ResponseEntity<InvitationService.Preview> preview(@PathVariable String token) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.preview(token));
+    }
+
+    @PostMapping({"/invitations/{token}/accept", "/invitations/by-id/{id}/accept"})
+    public ProjectSummary accept(@PathVariable(required = false) UUID id,
+            @PathVariable(required = false) String token) {
+        return service.respond(id, token, true);
+    }
+
+    @PostMapping({"/invitations/{token}/decline", "/invitations/by-id/{id}/decline"})
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void decline(@PathVariable(required = false) UUID id, @PathVariable(required = false) String token) {
+        service.respond(id, token, false);
     }
 
     public record Items<T>(List<T> items) { }

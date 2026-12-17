@@ -1,6 +1,10 @@
 package ru.nsu.issuetracker.project.invitation.service;
 
 import java.time.Instant;
+import ru.nsu.issuetracker.history.api.HistoryWriter;
+import ru.nsu.issuetracker.history.model.EventType;
+import ru.nsu.issuetracker.project.management.dto.ProjectSummary;
+import ru.nsu.issuetracker.project.membership.entity.ProjectMember;
 import java.util.List;
 import ru.nsu.issuetracker.project.invitation.dto.ProjectInvitation.Reference;
 import ru.nsu.issuetracker.project.invitation.entity.InvitationState;
@@ -36,11 +40,14 @@ public class InvitationService {
     private final UserRepository users;
     private final CurrentActor actor;
     private final Validator validator;
+    private final HistoryWriter history;
     private final ApplicationEventPublisher events;
 
     public InvitationService(InvitationRepository invitations, ProjectAccess access, PermissionService permissions,
             ProjectRepository projects, ProjectRoleRepository roles, ProjectMemberRepository members,
-            UserRepository users, CurrentActor actor, Validator validator, ApplicationEventPublisher events) {
+            UserRepository users, CurrentActor actor, Validator validator, ApplicationEventPublisher events,
+            HistoryWriter history) {
+        this.history = history;
         this.invitations = invitations;
         this.access = access;
         this.permissions = permissions;
@@ -121,13 +128,45 @@ public class InvitationService {
         return invitation;
     }
 
-    static void requirePending(Invitation invitation) {
+    @Transactional
+    public ProjectSummary respond(UUID id, String token, boolean accept) {
+        var hash = token == null ? null : InvitationToken.hash(token);
+        var projectId = invitations.lockProject(id, hash).orElseThrow(InvitationService::missing);
+        var invitation = (id == null ? invitations.findByTokenHash(hash) : invitations.findById(id))
+                .orElseThrow(InvitationService::missing);
+        var user = users.findById(actor.id()).orElseThrow();
+        if (!invitation.inviteeId().equals(user.id()) || !invitation.email().equals(user.email())) {
+            if (id != null) {
+                throw missing();
+            }
+            throw new ProjectRoleException(403, "INVITATION_EMAIL_MISMATCH", "Приглашение адресовано другому пользователю");
+        }
+        requirePending(invitation);
+        var memberId = new ProjectMemberId(projectId, user.id());
+        if (members.existsById(memberId)) {
+            throw new ProjectRoleException(409, "MEMBER_ALREADY_EXISTS", "Пользователь уже состоит в проекте");
+        }
+        invitation.reply(accept);
+        if (!accept) {
+            events.publishEvent(new Declined(invitation));
+            return null;
+        }
+        var role = roles.findByProjectIdAndId(projectId, invitation.roleId()).orElseThrow();
+        members.save(new ProjectMember(memberId, role.id()));
+        history.record(EventType.MEMBER_JOINED, projectId, user.id(), user.displayName(), null,
+                List.of(history.change("roleId", null, role.id()), history.change("roleName", null, role.name())));
+        return ProjectSummary.from(invitation.project(), role);
+    }
+
+    public record Declined(Invitation invitation) { }
+
+    private static void requirePending(Invitation invitation) {
         if (invitation.status(Instant.now()) != InvitationState.PENDING) {
             throw new ProjectRoleException(409, "CONFLICT_STATE", "Приглашение больше не активно");
         }
     }
 
-    static ProjectRoleException missing() {
+    private static ProjectRoleException missing() {
         return new ProjectRoleException(404, "INVITATION_NOT_FOUND", "Приглашение не найдено");
     }
 

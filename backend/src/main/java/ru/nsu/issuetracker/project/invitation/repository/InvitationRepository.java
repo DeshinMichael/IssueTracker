@@ -12,6 +12,12 @@ import ru.nsu.issuetracker.project.invitation.entity.Invitation;
 public interface InvitationRepository extends JpaRepository<Invitation, UUID> {
     Optional<Invitation> findByTokenHash(String tokenHash);
 
+    @Query(value = """
+            select p.id from projects p join project_invitations i on i.project_id = p.id
+            where i.id = :id or i.token_hash = :hash for update of p
+            """, nativeQuery = true)
+    Optional<UUID> lockProject(UUID id, String hash);
+
     List<Invitation> findByProjectIdOrderByCreatedAtDesc(UUID projectId);
 
     @Query("""
