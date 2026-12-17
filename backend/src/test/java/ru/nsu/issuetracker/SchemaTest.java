@@ -24,7 +24,7 @@ class SchemaTest extends PostgresTestSupport {
                 WHERE table_schema = 'public' AND table_name <> 'flyway_schema_history'
                 """, String.class)).containsExactlyInAnyOrder("users", "projects", "workflows",
                 "workflow_columns", "transitions", "roles", "project_members", "tasks", "task_assignees", "task_tags",
-                "activity_events", "permission_rules");
+                "activity_events", "permission_rules", "project_invitations");
         flyway.validate();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
     }

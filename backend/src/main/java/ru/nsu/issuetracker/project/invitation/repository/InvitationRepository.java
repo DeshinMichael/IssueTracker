@@ -1,0 +1,35 @@
+package ru.nsu.issuetracker.project.invitation.repository;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import ru.nsu.issuetracker.project.invitation.entity.Invitation;
+
+public interface InvitationRepository extends JpaRepository<Invitation, UUID> {
+    Optional<Invitation> findByTokenHash(String tokenHash);
+
+    List<Invitation> findByProjectIdOrderByCreatedAtDesc(UUID projectId);
+
+    @Query("""
+            select i from Invitation i where i.inviteeId = :userId and i.email = :email
+            and i.status = PENDING and i.expiresAt > :now order by i.createdAt desc
+            """)
+    List<Invitation> incoming(UUID userId, String email, Instant now);
+
+    @Modifying
+    @Query("""
+            update Invitation i set i.status = EXPIRED
+            where i.project.id = :projectId and i.status = PENDING and i.expiresAt <= :now
+            """)
+    void expire(UUID projectId, Instant now);
+
+    @Query("""
+            select count(i) > 0 from Invitation i
+            where i.project.id = :projectId and i.email = :email and i.status = PENDING
+            """)
+    boolean hasPending(UUID projectId, String email);
+}
