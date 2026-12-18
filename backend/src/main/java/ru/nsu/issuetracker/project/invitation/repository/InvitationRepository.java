@@ -41,6 +41,12 @@ public interface InvitationRepository extends JpaRepository<Invitation, UUID> {
             """)
     boolean hasPending(UUID projectId, String email);
 
+    @Query("""
+            select count(i) > 0 from Invitation i
+            where i.project.id = :projectId and i.roleId = :roleId and i.status = PENDING
+            """)
+    boolean hasPendingRole(UUID projectId, UUID roleId);
+
     @Transactional
     @Modifying
     @Query("update Invitation i set i.deliveryStatus = :status where i.id = :id and i.tokenHash = :hash")

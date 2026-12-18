@@ -5,7 +5,11 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.history.api.HistoryQueries;
+import ru.nsu.issuetracker.history.api.HistoryRequest;
+import ru.nsu.issuetracker.history.api.HistoryResponse;
 import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
 import ru.nsu.issuetracker.project.api.InitialWorkflow;
@@ -36,12 +40,13 @@ public class ProjectService {
     private final ProjectMemberRepository members;
     private final CurrentActor currentUser;
     private final HistoryWriter history;
+    private final HistoryQueries historyQueries;
     private final ProjectAccess access;
     private final ProjectDeletionRepository deletion;
 
     public ProjectService(ProjectRepository projects, InitialWorkflow workflows,
             ProjectRoleRepository roles, ProjectMemberRepository members, CurrentActor currentUser, HistoryWriter history,
-            ProjectAccess access, ProjectDeletionRepository deletion) {
+            ProjectAccess access, ProjectDeletionRepository deletion, HistoryQueries historyQueries) {
         this.access = access;
         this.deletion = deletion;
         this.projects = projects;
@@ -50,6 +55,13 @@ public class ProjectService {
         this.members = members;
         this.currentUser = currentUser;
         this.history = history;
+        this.historyQueries = historyQueries;
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public HistoryResponse history(UUID projectId, HistoryRequest request) {
+        access.require(projectId, ProjectAction.VIEW_PROJECT_HISTORY, PermissionScope.project(projectId));
+        return historyQueries.forProject(projectId, request.actorId(), request.filter());
     }
 
     @Transactional

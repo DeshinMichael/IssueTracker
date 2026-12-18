@@ -17,6 +17,9 @@ public interface ProjectRoleRepository extends JpaRepository<ProjectRole, UUID> 
             """)
     boolean otherNameExists(UUID projectId, UUID id, String name);
 
+    @Query("select count(m) > 0 from ProjectMember m where m.id.projectId = :projectId and m.roleId = :roleId")
+    boolean isAssigned(UUID projectId, UUID roleId);
+
     Optional<ProjectRole> findByProjectIdAndId(UUID projectId, UUID id);
 
     Optional<ProjectRole> findByProjectIdAndIsSystemTrueAndHasAllPermissionsFalse(UUID projectId);

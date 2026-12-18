@@ -34,6 +34,8 @@ import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -284,6 +286,102 @@ class HistoryApiTest extends PostgresTestSupport {
             }
         }
         throw new AssertionError("Missing field " + field);
+    }
+
+    @Test
+    void taskHistoryIncludesCommentsAndOnlyTheRequestedTask() throws Exception {
+        var project = project();
+        var task = body(task(project, Map.of("title", "First"))).get("id").asString();
+        task(project, Map.of("title", "Second"));
+        var url = path(project) + "/" + task;
+        var comment = perform(user, post(url + "/comments").contentType("application/json")
+                .content(json.writeValueAsString(Map.of("text", "Feedback"))));
+        assertThat(comment.getStatus()).isEqualTo(201);
+        var page = readHistory(member(project), url + "/history?limit=1");
+        assertThat(page.get("total").asInt()).isEqualTo(2);
+        assertThat(page.get("items").size()).isOne();
+        var item = page.at("/items/0");
+        assertThat(item.get("eventType").asString()).isEqualTo("COMMENT_ADDED");
+        assertThat(item.get("objectId")).isEqualTo(body(comment).get("id"));
+        assertThat(item.get("objectName").asString()).isEqualTo("Feedback");
+        assertThat(item.get("taskId").asString()).isEqualTo(task);
+        assertThat(item.at("/actor/id").asString()).isEqualTo(user.toString());
+        assertThat(item.at("/actor/name").asString()).isEqualTo("Author");
+        assertThat(Instant.parse(item.get("createdAt").asString())).isNotNull();
+        assertThat(item.at("/changes/0/oldValue").isNull()).isTrue();
+        assertThat(item.at("/changes/0/newValue").asString()).isEqualTo("Feedback");
+        var next = readHistory(user, url + "/history?offset=1");
+        assertThat(next.at("/items/0/eventType").asString()).isEqualTo("TASK_CREATED");
+        historyError(user, url + "/history?limit=101", 400, "INVALID_REQUEST");
+        historyError(user, url + "/history?eventType=TASK_CREATED", 400, "INVALID_REQUEST");
+        historyError(UUID.randomUUID(), url + "/history", 404, "PROJECT_NOT_FOUND");
+        historyError(user, path(project()) + "/" + task + "/history", 404, "TASK_NOT_FOUND");
+    }
+
+    @Test
+    void projectHistoryKeepsSnapshotsAfterRemovingTheActorAndDeletingTheTask() throws Exception {
+        var project = project();
+        var base = "/api/projects/" + project;
+        var task = UUID.fromString(body(task(project, Map.of("title", "Original"))).get("id").asString());
+        var mover = member(project);
+        jdbc.update("""
+                INSERT INTO permission_rules (role_id, action, scope_type, scope_id)
+                SELECT role_id, 'MOVE_TASK', 'PROJECT', project_id FROM project_members
+                WHERE project_id = ? AND user_id = ?
+                """, project, mover);
+        var columns = columns(project);
+        assertThat(move(mover, project, task, columns).getStatus()).isEqualTo(200);
+        var activity = base + "/members/" + mover + "/activity";
+        var event = readHistory(user, activity).at("/items/0");
+        var time = event.get("createdAt").asString();
+        assertThat(event.get("eventType").asString()).isEqualTo("TASK_MOVED");
+        assertThat(event.at("/changes/0/field").asString()).isEqualTo("columnId");
+        assertThat(event.at("/changes/0/oldValue/name").asString()).isEqualTo(columns.get(0).get("name"));
+        assertThat(event.at("/changes/0/newValue/name").asString()).isEqualTo(columns.get(1).get("name"));
+        assertThat(perform(user, delete(base + "/members/" + mover)).getStatus()).isEqualTo(204);
+        assertThat(perform(user, delete(path(project) + "/" + task)).getStatus()).isEqualTo(204);
+        jdbc.update("UPDATE users SET display_name = 'Changed' WHERE id = ?", mover);
+        historyError(user, activity, 404, "MEMBER_NOT_FOUND");
+        historyError(user, path(project) + "/" + task + "/history", 404, "TASK_NOT_FOUND");
+        var query = base + "/history?eventType=TASK_MOVED,TASK_CREATED&actorId=" + mover;
+        var page = readHistory(user, query + "&from=" + time + "&to=" + time);
+        assertThat(page.get("total").asInt()).isOne();
+        assertThat(page.at("/items/0")).isEqualTo(event);
+        assertThat(readHistory(user, query).get("total").asInt()).isOne();
+        var deleted = readHistory(user, base + "/history?eventType=TASK_DELETED").at("/items/0");
+        assertThat(deleted.get("taskId").asString()).isEqualTo(task.toString());
+        assertThat(deleted.get("objectName").asString()).isEqualTo("Original");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"limit=0", "limit=abc", "offset=-1", "limit=1&limit=2", "unknown=0",
+            "eventType=UNKNOWN", "eventType=TASK_MOVED,", "actorId=1-2-3-4-5", "from=yesterday",
+            "to=0000-01-01T00:00:00Z", "from=2026-12-01T12:00:00-03:00",
+            "from=2026-12-02T00:00:00Z&to=2026-12-01T00:00:00Z"})
+    void rejectsMalformedHistoryFilters(String query) throws Exception {
+        historyError(user, "/api/projects/" + project() + "/history?" + query, 400, "INVALID_REQUEST");
+    }
+
+    private UUID member(UUID project) {
+        var id = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, display_name) VALUES (?, 'Member')", id);
+        jdbc.update("""
+                INSERT INTO project_members (project_id, user_id, role_id)
+                SELECT project_id, ?, id FROM roles WHERE project_id = ? AND is_system AND NOT has_all_permissions
+                """, id, project);
+        return id;
+    }
+
+    private JsonNode readHistory(UUID actor, String url) throws Exception {
+        var response = perform(actor, get(url));
+        assertThat(response.getStatus()).isEqualTo(200);
+        return body(response);
+    }
+
+    private void historyError(UUID actor, String url, int status, String code) throws Exception {
+        var response = perform(actor, get(url));
+        assertThat(response.getStatus()).isEqualTo(status);
+        assertThat(body(response).get("code").asString()).isEqualTo(code);
     }
 
     private UUID project() throws Exception {

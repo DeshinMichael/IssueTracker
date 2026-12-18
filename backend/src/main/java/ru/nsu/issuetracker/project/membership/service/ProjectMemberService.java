@@ -6,7 +6,11 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.history.api.HistoryQueries;
+import ru.nsu.issuetracker.history.api.HistoryFilter;
+import ru.nsu.issuetracker.history.api.HistoryResponse;
 import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
 import ru.nsu.issuetracker.project.api.PermissionScope;
@@ -31,20 +35,31 @@ public class ProjectMemberService implements ProjectMembers {
     private final ProjectAccess access;
     private final ProjectRoleRepository roles;
     private final HistoryWriter history;
+    private final HistoryQueries historyQueries;
     private final CurrentActor actor;
     private final TaskAssignmentService assignments;
     private final PermissionService permissions;
 
     public ProjectMemberService(ProjectMemberRepository members, ProjectAccess access,
             ProjectRoleRepository roles, HistoryWriter history, PermissionService permissions,
-            CurrentActor actor, TaskAssignmentService assignments) {
+            CurrentActor actor, TaskAssignmentService assignments, HistoryQueries historyQueries) {
         this.actor = actor;
         this.assignments = assignments;
         this.permissions = permissions;
         this.roles = roles;
         this.history = history;
+        this.historyQueries = historyQueries;
         this.members = members;
         this.access = access;
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public HistoryResponse activity(UUID projectId, UUID userId, HistoryFilter filter) {
+        access.require(projectId, ProjectAction.VIEW_MEMBER_ACTIVITY, PermissionScope.project(projectId));
+        if (!areMembers(projectId, Set.of(userId))) {
+            throw new ProjectRoleException(404, "MEMBER_NOT_FOUND", "Участник не найден");
+        }
+        return historyQueries.forMember(projectId, userId, filter);
     }
 
     @Transactional(readOnly = true)

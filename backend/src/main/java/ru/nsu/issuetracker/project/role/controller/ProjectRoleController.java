@@ -3,6 +3,7 @@ package ru.nsu.issuetracker.project.role.controller;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,6 +35,12 @@ public class ProjectRoleController {
     @PatchMapping("/{roleId}")
     public RoleDetails update(@PathVariable UUID projectId, @PathVariable UUID roleId, @RequestBody JsonNode input) {
         return service.update(projectId, roleId, input);
+    }
+
+    @DeleteMapping("/{roleId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable UUID projectId, @PathVariable UUID roleId) {
+        service.delete(projectId, roleId);
     }
 
     @GetMapping

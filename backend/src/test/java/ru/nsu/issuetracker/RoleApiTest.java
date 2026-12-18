@@ -506,6 +506,94 @@ class RoleApiTest extends PostgresTestSupport {
         assertThat(eventCount()).isEqualTo(count);
     }
 
+    @Test
+    void memberActivityAndProjectHistoryHaveIndependentPermissions() throws Exception {
+        var activity = path + "/members/" + admin + "/activity";
+        var history = path + "/history";
+        changeRules(admin, memberRole, Map.of("projectAccess",
+                group(rule("VIEW_MEMBER_ACTIVITY", "PROJECT", project))), 200);
+        request(member, get(history), 403);
+        var page = request(member, get(activity + "?eventType=PROJECT_CREATED"), 200);
+        assertThat(page.get("total").asInt()).isOne();
+        assertThat(page.at("/items/0/actor/id").asString()).isEqualTo(admin.toString());
+        var empty = request(member, get(path + "/members/" + member + "/activity"), 200);
+        assertThat(empty.at("/items").size()).isZero();
+        assertThat(empty.get("total").asInt()).isZero();
+        request(member, get(activity + "?actorId=" + member), 400);
+        var outsider = user();
+        request(outsider, get(activity), 404);
+        request(outsider, get(history), 404);
+        var missing = request(member, get(path + "/members/" + outsider + "/activity"), 404);
+        assertThat(missing.get("code").asString()).isEqualTo("MEMBER_NOT_FOUND");
+        changeRules(admin, memberRole, Map.of("projectAccess",
+                group(rule("VIEW_PROJECT_HISTORY", "PROJECT", project))), 200);
+        request(member, get(activity), 403);
+        assertThat(request(member, get(history), 200).get("total").asInt()).isEqualTo(3);
+    }
+
+    @Test
+    void deletionRequiresAuthorityOverEveryGrantAndPreservesTheRoleSnapshot() throws Exception {
+        var role = createRole(Map.of("name", "Reviewer", "permissions", Map.of(
+                "tasks", group(rule("EDIT_TASK", "PROJECT", project)))), 201);
+        var url = path + "/roles/" + role.get("id").asString();
+        request(member, delete(url), 403);
+        var create = rule("CREATE_ROLE", "PROJECT", project);
+        changeRules(admin, memberRole, Map.of("projectAndMembers", group(create)), 200);
+        request(member, delete(url), 403);
+        changeRules(admin, memberRole, Map.of("projectAndMembers",
+                group(create, rule("MANAGE_TASK_PERMISSIONS", "PROJECT", project))), 200);
+        request(member, delete(url), 204);
+        request(admin, delete(url), 404);
+        var page = request(admin, get(path + "/history?eventType=ROLE_DELETED"), 200);
+        assertThat(page.get("total").asInt()).isOne();
+        var event = page.at("/items/0");
+        assertThat(event.get("objectId")).isEqualTo(role.get("id"));
+        assertThat(event.get("objectName").asString()).isEqualTo("Reviewer");
+        assertThat(event.at("/actor/id").asString()).isEqualTo(member.toString());
+        assertThat(event.at("/changes/2/oldValue")).isEqualTo(role.get("permissions"));
+    }
+
+    @Test
+    void protectsSystemAssignedAndInvitedRolesUntilTheyAreUnused() throws Exception {
+        var system = request(admin, delete(path + "/roles/" + memberRole), 403);
+        assertThat(system.get("code").asString()).isEqualTo("SYSTEM_ROLE_IMMUTABLE");
+        var role = createRole(Map.of("name", "QA", "userIds", List.of(member)), 201);
+        var id = UUID.fromString(role.get("id").asString());
+        var url = path + "/roles/" + id;
+        var other = createProject(admin).get("id").asString();
+        request(admin, delete("/api/projects/" + other + "/roles/" + id), 404);
+        assertThat(request(admin, delete(url), 409).get("code").asString()).isEqualTo("ROLE_IN_USE");
+        assign(admin, member, memberRole, 200);
+        var guest = user();
+        jdbc.update("""
+                INSERT INTO project_invitations (id, project_id, invitee_id, initiator_id, email, role_id, role_name,
+                    token_hash, status, delivery_status, created_at, expires_at)
+                VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, 'QA', ?, 'PENDING', 'SENT', now(), now() + interval '7 days')
+                """, project, guest, admin, guest + "@example.com", id, UUID.randomUUID().toString());
+        var count = eventCount();
+        assertThat(request(admin, delete(url), 409).get("code").asString()).isEqualTo("ROLE_IN_USE");
+        assertThat(eventCount()).isEqualTo(count);
+        jdbc.update("UPDATE project_invitations SET expires_at = now() - interval '1 second' WHERE role_id = ?", id);
+        request(admin, delete(url), 204);
+        assertThat(jdbc.queryForObject("SELECT status FROM project_invitations WHERE role_id = ?", String.class, id))
+                .isEqualTo("EXPIRED");
+    }
+
+    @Test
+    void failedDeletionEventRestoresTheRoleAndItsPermissions() throws Exception {
+        var role = createRole(Map.of("name", "QA", "permissions", Map.of(
+                "tasks", group(rule("EDIT_TASK", "PROJECT", project)))), 201);
+        var count = eventCount();
+        doAnswer(call -> {
+            call.callRealMethod();
+            throw new IllegalStateException("History unavailable");
+        }).when(events).append(any());
+        request(admin, delete(path + "/roles/" + role.get("id").asString()), 500);
+        var roles = request(admin, get(path + "/roles"), 200).get("items");
+        assertThat(roles.valueStream().toList()).contains(role);
+        assertThat(eventCount()).isEqualTo(count);
+    }
+
     private Map<String, ?> rule(String action, String scope, Object id) {
         return Map.of("action", action, "scopeType", scope, "scopeId", id);
     }

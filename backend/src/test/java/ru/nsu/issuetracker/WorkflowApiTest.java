@@ -87,6 +87,10 @@ class WorkflowApiTest extends PostgresTestSupport {
         var task = send(admin, post(path + "/tasks"), Map.of("title", "Test"), 201);
         assertThat(task.get("columnId").asString()).isEqualTo(id);
         assertThat(workflowEvents()).isEqualTo(3);
+        var events = request(admin, get(path + "/history?eventType=WORKFLOW_UPDATED"), 200).get("items");
+        assertThat(events.get(0).get("objectId").asString()).isEqualTo(id);
+        assertThat(events.get(0).get("objectName").asString()).isEqualTo("Check");
+        assertThat(events.get(2).get("objectName").asString()).isEqualTo("Review");
     }
 
     private long workflowEvents() {
@@ -116,6 +120,10 @@ class WorkflowApiTest extends PostgresTestSupport {
         assertThat(graph().get("transitions").get(0)).isEqualTo(first);
         assertThat(workflowEvents()).isOne();
         request(admin, delete(backUrl), 204);
+        var deleted = request(admin, get(path + "/history?eventType=WORKFLOW_UPDATED"), 200).at("/items/0");
+        assertThat(deleted.get("objectId")).isEqualTo(back.get("id"));
+        assertThat(deleted.get("objectName").asString()).isEqualTo(initial.at("/columns/2/name").asString()
+                + " -> " + initial.at("/columns/0/name").asString());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM permission_rules WHERE role_id = ?", Long.class, memberRole))
                 .isZero();
         request(admin, delete(forwardUrl), 204);
