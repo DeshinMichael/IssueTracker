@@ -2,22 +2,27 @@ package ru.nsu.issuetracker.task.management.service;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
+import ru.nsu.issuetracker.history.model.FieldChange;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.api.ProjectMembers;
+import ru.nsu.issuetracker.project.api.ScopeKind;
 import ru.nsu.issuetracker.security.api.CurrentActor;
 import ru.nsu.issuetracker.task.management.dto.CreateTaskRequest;
 import ru.nsu.issuetracker.task.management.dto.MoveTaskRequest;
 import ru.nsu.issuetracker.task.management.dto.TaskDetails;
+import ru.nsu.issuetracker.task.management.dto.TaskPatch;
 import ru.nsu.issuetracker.task.management.entity.Task;
 import ru.nsu.issuetracker.task.management.exception.TaskException;
 import ru.nsu.issuetracker.task.management.repository.TaskRepository;
@@ -25,6 +30,7 @@ import ru.nsu.issuetracker.task.tag.service.TagService;
 import ru.nsu.issuetracker.workflow.api.ColumnTasks;
 import ru.nsu.issuetracker.workflow.api.WorkflowQueries;
 import ru.nsu.issuetracker.workflow.entity.WorkflowColumn;
+import tools.jackson.databind.JsonNode;
 
 @Service
 public class TaskService implements ColumnTasks {
@@ -84,6 +90,50 @@ public class TaskService implements ColumnTasks {
         var task = tasks.findByIdAndProjectId(taskId, projectId)
                 .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
         return read.details(task);
+    }
+
+    @Transactional
+    public TaskDetails update(UUID projectId, UUID taskId, JsonNode fields) {
+        access.lockForChange(projectId, ProjectAction.VIEW_TASK, PermissionScope.task(projectId, taskId));
+        var task = tasks.findByIdAndProjectId(taskId, projectId)
+                .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
+        var patch = new TaskPatch(fields);
+        var scope = new PermissionScope(projectId, ScopeKind.TASK, taskId, task.columnId());
+        access.require(projectId, ProjectAction.EDIT_TASK, scope);
+        patch.checkVersion(task.updatedAt());
+        var before = read.details(task);
+        var input = patch.normalized(before);
+        if (!members.areMembers(projectId, input.assigneeIds())) {
+            throw new TaskException(422, "ASSIGNEE_NOT_IN_PROJECT");
+        }
+        if (input.title().equals(before.title()) && Objects.equals(input.description(), before.description())
+                && input.priority().equals(before.priority()) && Objects.equals(input.dueDate(), before.dueDate())
+                && input.assigneeIds().equals(before.assignees().stream().map(person -> person.id()).toList())) {
+            return before;
+        }
+        task.updateDetails(input.title(), input.description(), input.priority(), input.dueDate(),
+                input.assigneeIds(), nextUpdate(task));
+        tasks.flush();
+        var after = read.details(task);
+        var changes = new ArrayList<FieldChange>();
+        changed(changes, "title", before.title(), after.title());
+        changed(changes, "description", before.description(), after.description());
+        changed(changes, "priority", before.priority(), after.priority());
+        changed(changes, "assignees", before.assignees(), after.assignees());
+        changed(changes, "dueDate", before.dueDate(), after.dueDate());
+        history.record(EventType.TASK_UPDATED, projectId, taskId, task.title(), taskId, changes);
+        return after;
+    }
+
+    private Instant nextUpdate(Task task) {
+        var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        return now.isAfter(task.updatedAt()) ? now : task.updatedAt().plus(1, ChronoUnit.MICROS);
+    }
+
+    private void changed(List<FieldChange> changes, String field, Object before, Object after) {
+        if (!Objects.equals(before, after)) {
+            changes.add(history.change(field, before, after));
+        }
     }
 
     @Transactional

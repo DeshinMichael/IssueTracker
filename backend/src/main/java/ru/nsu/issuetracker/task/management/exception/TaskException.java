@@ -18,7 +18,7 @@ public class TaskException extends RuntimeException {
             case "TASK_NOT_FOUND" -> "Задача не найдена";
             case "COLUMN_NOT_FOUND" -> "Колонка не найдена";
             case "ASSIGNEE_NOT_IN_PROJECT" -> "Исполнитель не участвует в проекте";
-            case "CONFLICT_STATE" -> "Задача уже перемещена, обновите доску";
+            case "CONFLICT_STATE" -> "Задача уже изменена, обновите доску";
             default -> "Некорректный запрос";
         });
         this.status = status;

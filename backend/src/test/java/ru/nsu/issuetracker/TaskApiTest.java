@@ -39,6 +39,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 @SpringBootTest(properties = {"spring.docker.compose.enabled=false", "issuetracker.local.enabled=false",
@@ -385,6 +386,35 @@ class TaskApiTest extends PostgresTestSupport {
         assertError(perform(user(), get(url)), 404, "PROJECT_NOT_FOUND");
         var other = graph(user);
         assertThat(body(perform(user, get("/api/projects/" + other.project() + "/tags"))).get("items").isEmpty()).isTrue();
+    }
+
+    @Test
+    void patchesSelectedFieldsAndClearsNullableValues() throws Exception {
+        var graph = graph(user);
+        var task = create(graph, Map.of("title", "One", "description", "Details", "tags", List.of("api"),
+                "assigneeIds", List.of(user), "dueDate", "2026-01-01T10:00:00Z"));
+        var url = path(graph) + "/" + task.get("id").asString();
+        var response = perform(user, patch(url).contentType("application/json").content("""
+                {"title":" Two ","priority":"HIGH","description":null,"assigneeIds":null,"dueDate":null}
+                """));
+        assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(200);
+        var saved = body(response);
+        assertThat(saved.get("title").asString()).isEqualTo("Two");
+        assertThat(saved.get("priority").asString()).isEqualTo("HIGH");
+        assertThat(saved.get("description").isNull()).isTrue();
+        assertThat(saved.get("dueDate").isNull()).isTrue();
+        assertThat(saved.get("assignees").isEmpty()).isTrue();
+        assertThat(saved.get("tags")).isEqualTo(task.get("tags"));
+        assertThat(saved.get("updatedAt")).isNotEqualTo(task.get("updatedAt"));
+        assertThat(body(perform(user, get(url)))).isEqualTo(saved);
+        assertError(update(url, Map.of("title", "Old", "expectedUpdatedAt", task.get("updatedAt"))), 409, "CONFLICT_STATE");
+        assertError(update(url, Map.of("assigneeIds", List.of(user()))), 422, "ASSIGNEE_NOT_IN_PROJECT");
+        assertError(update(url, Map.of("columnId", graph.progress())), 400, "VALIDATION_ERROR");
+        assertThat(body(perform(user, get(url)))).isEqualTo(saved);
+    }
+
+    private MockHttpServletResponse update(String url, Map<String, ?> input) throws Exception {
+        return perform(user, patch(url).contentType("application/json").content(json.writeValueAsString(input)));
     }
 
     private long moveEventCount(JsonNode task) {

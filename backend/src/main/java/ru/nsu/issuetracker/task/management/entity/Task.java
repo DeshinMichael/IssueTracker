@@ -96,6 +96,19 @@ public class Task {
     public Instant createdAt() { return createdAt; }
     public Instant updatedAt() { return updatedAt; }
 
+    public void updateDetails(String title, String description, String priority, Instant dueDate,
+            List<UUID> assigneeIds, Instant changedAt) {
+        this.title = title;
+        this.description = description;
+        this.priority = priority;
+        this.dueDate = dueDate;
+        if (!assigneeIds.equals(assignees.stream().map(TaskAssignee::userId).toList())) {
+            assignees.clear();
+            assigneeIds.forEach(id -> assignees.add(new TaskAssignee(projectId, id)));
+        }
+        updatedAt = changedAt;
+    }
+
     public void moveTo(UUID columnId, int position, Instant changedAt) {
         this.columnId = columnId;
         this.position = position;
