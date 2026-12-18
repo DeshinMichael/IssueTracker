@@ -9,6 +9,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import ru.nsu.issuetracker.project.management.exception.InvalidConfirmationException;
 import ru.nsu.issuetracker.project.management.exception.ProjectNotFoundException;
 import ru.nsu.issuetracker.project.management.exception.ProjectValidationException;
 import ru.nsu.issuetracker.project.management.exception.ProjectRoleException;
@@ -35,6 +36,12 @@ public class ProjectExceptionHandler {
     @ExceptionHandler(ProjectRoleException.class)
     ResponseEntity<ApiError> roleError(ProjectRoleException error) {
         return ResponseEntity.status(error.status()).body(error.error());
+    }
+
+    @ExceptionHandler(InvalidConfirmationException.class)
+    ResponseEntity<ApiError> invalidConfirmation() {
+        return ResponseEntity.badRequest().body(new ApiError(
+                "INVALID_CONFIRMATION", "Название проекта не совпадает", List.of()));
     }
 
     @ExceptionHandler(ProjectNotFoundException.class)

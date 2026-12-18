@@ -9,10 +9,16 @@ import org.springframework.transaction.annotation.Transactional;
 import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
 import ru.nsu.issuetracker.project.api.InitialWorkflow;
+import ru.nsu.issuetracker.project.api.PermissionScope;
+import ru.nsu.issuetracker.project.api.ProjectAccess;
+import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.management.dto.CreateProjectRequest;
 import ru.nsu.issuetracker.project.management.dto.ProjectList;
 import ru.nsu.issuetracker.project.management.dto.ProjectSummary;
 import ru.nsu.issuetracker.project.management.entity.Project;
+import ru.nsu.issuetracker.project.management.exception.InvalidConfirmationException;
+import ru.nsu.issuetracker.project.management.exception.ProjectValidationException;
+import ru.nsu.issuetracker.project.management.repository.ProjectDeletionRepository;
 import ru.nsu.issuetracker.project.management.repository.ProjectRepository;
 import ru.nsu.issuetracker.project.membership.entity.ProjectMember;
 import ru.nsu.issuetracker.project.membership.entity.ProjectMemberId;
@@ -20,6 +26,7 @@ import ru.nsu.issuetracker.project.membership.repository.ProjectMemberRepository
 import ru.nsu.issuetracker.project.role.entity.ProjectRole;
 import ru.nsu.issuetracker.project.role.repository.ProjectRoleRepository;
 import ru.nsu.issuetracker.security.api.CurrentActor;
+import ru.nsu.issuetracker.web.ApiError;
 
 @Service
 public class ProjectService {
@@ -29,9 +36,14 @@ public class ProjectService {
     private final ProjectMemberRepository members;
     private final CurrentActor currentUser;
     private final HistoryWriter history;
+    private final ProjectAccess access;
+    private final ProjectDeletionRepository deletion;
 
     public ProjectService(ProjectRepository projects, InitialWorkflow workflows,
-            ProjectRoleRepository roles, ProjectMemberRepository members, CurrentActor currentUser, HistoryWriter history) {
+            ProjectRoleRepository roles, ProjectMemberRepository members, CurrentActor currentUser, HistoryWriter history,
+            ProjectAccess access, ProjectDeletionRepository deletion) {
+        this.access = access;
+        this.deletion = deletion;
         this.projects = projects;
         this.workflows = workflows;
         this.roles = roles;
@@ -55,6 +67,20 @@ public class ProjectService {
                 history.change("name", null, project.name()),
                 history.change("description", null, project.description())));
         return ProjectSummary.from(project, role);
+    }
+
+    @Transactional
+    public void delete(UUID projectId, String confirmationName) {
+        var project = access.lockForChange(projectId, ProjectAction.DELETE_PROJECT, PermissionScope.project(projectId));
+        if (confirmationName == null || confirmationName.isEmpty()) {
+            throw new ProjectValidationException(List.of(new ApiError.FieldError(
+                    "confirmationName", "REQUIRED", "Введите название проекта")));
+        }
+        if (!project.projectName().equals(confirmationName)) {
+            throw new InvalidConfirmationException();
+        }
+        deletion.deleteContents(projectId);
+        projects.deleteById(projectId);
     }
 
     @Transactional(readOnly = true)

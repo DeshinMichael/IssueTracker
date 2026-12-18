@@ -412,6 +412,55 @@ class RoleApiTest extends PostgresTestSupport {
         assertThat(roleOf(admin)).isEqualTo(adminRole);
     }
 
+    @Test
+    void requiresAdminAndExactProjectNameBeforeDeletion() throws Exception {
+        var correct = "{\"confirmationName\":\"Project\"}";
+        request(member, delete(path).contentType("application/json").content(correct), 403);
+        request(user(), delete(path).contentType("application/json").content(correct), 404);
+        for (var body : List.of("{}", "{\"confirmationName\":null}", "{\"confirmationName\":\"\"}")) {
+            var error = request(admin, delete(path).contentType("application/json").content(body), 400);
+            assertThat(error.get("code").asString()).isEqualTo("VALIDATION_ERROR");
+            assertThat(error.get("fieldErrors").get(0).get("code").asString()).isEqualTo("REQUIRED");
+        }
+        for (var name : List.of("project", " Project", "Project ")) {
+            var body = json.writeValueAsString(Map.of("confirmationName", name));
+            var error = request(admin, delete(path).contentType("application/json").content(body), 400);
+            assertThat(error.get("code").asString()).isEqualTo("INVALID_CONFIRMATION");
+        }
+        assertUnchanged();
+    }
+
+    @Test
+    void delegatedAdminDeletesOnlyTheConfirmedProjectAndItsHistory() throws Exception {
+        var other = createProject(admin).get("id").asString();
+        var otherPath = "/api/projects/" + other;
+        var otherTask = request(admin, post(otherPath + "/tasks").contentType("application/json")
+                .content("{\"title\":\"Keep\"}"), 201);
+        var task = request(admin, post(path + "/tasks").contentType("application/json")
+                .content(json.writeValueAsString(Map.of("title", "Fix", "assigneeIds", List.of(member), "tags", List.of("bug")))), 201);
+        var id = UUID.fromString(task.get("id").asString());
+        request(admin, post(path + "/tasks/" + id + "/comments").contentType("application/json")
+                .content("{\"text\":\"Note\"}"), 201);
+        jdbc.update("""
+                INSERT INTO project_invitations (id, project_id, invitee_id, initiator_id, email, role_id, role_name,
+                    token_hash, status, delivery_status, created_at, expires_at)
+                VALUES (?, ?, ?, ?, 'invite@example.com', ?, 'Member', ?, 'PENDING', 'SENT', now(), now() + interval '7 days')
+                """, UUID.randomUUID(), project, user(), admin, memberRole, UUID.randomUUID().toString());
+        assign(admin, member, adminRole, 200);
+        request(member, delete(path).contentType("application/json").content("{\"confirmationName\":\"Project\"}"), 204);
+        request(admin, get(path + "/board"), 404);
+        for (var table : List.of("tasks", "workflows", "roles", "project_members", "project_invitations",
+                "project_tags", "activity_events")) {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE project_id = ?", Long.class, project))
+                    .as(table).isZero();
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM task_comments WHERE task_id = ?", Long.class, id)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE id IN (?, ?)", Long.class, admin, member)).isEqualTo(2);
+        request(admin, get(otherPath + "/tasks/" + otherTask.get("id").asString()), 200);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_events WHERE project_id = ?", Long.class,
+                UUID.fromString(other))).isEqualTo(2);
+    }
+
     private Map<String, ?> rule(String action, String scope, Object id) {
         return Map.of("action", action, "scopeType", scope, "scopeId", id);
     }
