@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import ru.nsu.issuetracker.task.management.entity.Task;
 
-public interface TaskRepository extends JpaRepository<Task, UUID> {
+public interface TaskRepository extends JpaRepository<Task, UUID>, TaskBoardQueries {
     @Modifying
     @Query(value = "SET CONSTRAINTS tasks_column_id_position_key DEFERRED", nativeQuery = true)
     void deferPositionCheck();
@@ -30,12 +30,6 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
 
     @Query("select coalesce(max(t.position), -1) + 1 from Task t where t.columnId = :columnId")
     int nextPosition(@Param("columnId") UUID columnId);
-
-    @Query("""
-            select t from Task t join WorkflowColumn c on c.id = t.columnId
-            where t.projectId = :projectId order by c.position, t.position, t.createdAt, t.id
-            """)
-    List<Task> findForBoard(@Param("projectId") UUID projectId);
 
     @Query("""
             select t.id as taskId, a.userId as userId, u.displayName as name

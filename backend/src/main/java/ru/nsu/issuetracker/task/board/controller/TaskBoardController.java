@@ -1,9 +1,12 @@
 package ru.nsu.issuetracker.task.board.controller;
 
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import ru.nsu.issuetracker.task.board.dto.BoardRequest;
 import ru.nsu.issuetracker.task.board.dto.ProjectBoard;
 import ru.nsu.issuetracker.task.board.service.TaskBoardService;
 import ru.nsu.issuetracker.task.management.dto.TaskRequestIds;
@@ -18,7 +21,7 @@ public class TaskBoardController {
     }
 
     @GetMapping("/{projectId}/board")
-    public ProjectBoard board(@PathVariable String projectId) {
-        return boards.board(TaskRequestIds.parse(projectId));
+    public ProjectBoard board(@PathVariable String projectId, @RequestParam MultiValueMap<String, String> query) {
+        return boards.board(TaskRequestIds.parse(projectId), BoardRequest.parse(query));
     }
 }

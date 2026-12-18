@@ -242,20 +242,22 @@ class TaskApiTest extends PostgresTestSupport {
         }
     }
 
-    @Test
-    void boardLoadsCollectionsInBulk() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"", "?tag=backend&priority=NORMAL&sortBy=title"})
+    void boardLoadsCollectionsInBulk(String query) throws Exception {
         var graph = graph(user);
+        var boardPath = "/api/projects/" + graph.project() + "/board" + query;
         var input = Map.of("title", "Task", "assigneeIds", List.of(user.toString()), "tags", List.of("backend"));
         create(graph, input);
         var statistics = entityManager.unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
-        assertThat(perform(user, get("/api/projects/" + graph.project() + "/board")).getStatus()).isEqualTo(200);
+        assertThat(perform(user, get(boardPath)).getStatus()).isEqualTo(200);
         long oneTaskQueries = statistics.getPrepareStatementCount();
         for (int i = 0; i < 8; i++) {
             create(graph, input);
         }
         statistics.clear();
-        var response = perform(user, get("/api/projects/" + graph.project() + "/board"));
+        var response = perform(user, get(boardPath));
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(body(response).get("tasks").size()).isEqualTo(9);
         assertThat(statistics.getPrepareStatementCount()).isEqualTo(oneTaskQueries);
