@@ -145,7 +145,7 @@ public class TaskService implements ColumnTasks {
     private void reorder(Task task, int position) {
         var column = tasks.findByProjectIdAndColumnIdOrderByPosition(task.projectId(), task.columnId());
         if (position >= column.size()) {
-            throw new TaskException(400, "VALIDATION_ERROR");
+            throw TaskException.invalidField("position", "INVALID_FORMAT");
         }
         tasks.deferPositionCheck();
         column.remove(task);

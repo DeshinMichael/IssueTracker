@@ -12,13 +12,15 @@ public record TaskPatch(JsonNode fields) {
     private static final Set<String> EDIT_FIELDS = Set.of("title", "description", "priority", "assigneeIds", "dueDate", "position");
 
     public TaskPatch {
-        if (!fields.isObject() || fields.isEmpty()
-                || (fields.size() == 1 && fields.has("expectedUpdatedAt"))) {
+        if (!fields.isObject()) {
+            throw new TaskException(400, "INVALID_REQUEST");
+        }
+        if (fields.isEmpty() || (fields.size() == 1 && fields.has("expectedUpdatedAt"))) {
             throw new TaskException(400, "VALIDATION_ERROR");
         }
         for (var key : fields.propertyNames()) {
             if (!EDIT_FIELDS.contains(key) && !key.equals("tags") && !key.equals("expectedUpdatedAt")) {
-                throw new TaskException(400, "VALIDATION_ERROR");
+                throw new TaskException(400, "INVALID_REQUEST");
             }
         }
     }
@@ -36,8 +38,11 @@ public record TaskPatch(JsonNode fields) {
         if (value == null) {
             return current;
         }
-        if (!value.isIntegralNumber() || !value.canConvertToInt() || value.asInt() < 0) {
-            throw new TaskException(400, "VALIDATION_ERROR");
+        if (!value.isIntegralNumber()) {
+            throw new TaskException(400, "INVALID_REQUEST");
+        }
+        if (!value.canConvertToInt() || value.asInt() < 0) {
+            throw TaskException.invalidField("position", "INVALID_FORMAT");
         }
         return value.asInt();
     }
@@ -51,7 +56,7 @@ public record TaskPatch(JsonNode fields) {
                 throw new TaskException(409, "CONFLICT_STATE");
             }
         } catch (DateTimeParseException error) {
-            throw new TaskException(400, "VALIDATION_ERROR");
+            throw TaskException.invalidField("expectedUpdatedAt", "INVALID_FORMAT");
         }
     }
 
@@ -68,11 +73,14 @@ public record TaskPatch(JsonNode fields) {
         if (value == null) {
             return fallback;
         }
-        if (nullable && value.isNull()) {
+        if (value.isNull()) {
+            if (!nullable) {
+                throw TaskException.invalidField(key, "REQUIRED");
+            }
             return null;
         }
         if (!value.isString()) {
-            throw new TaskException(400, "VALIDATION_ERROR");
+            throw new TaskException(400, "INVALID_REQUEST");
         }
         return value.asString();
     }
@@ -86,12 +94,15 @@ public record TaskPatch(JsonNode fields) {
             return List.of();
         }
         if (!value.isArray()) {
-            throw new TaskException(400, "VALIDATION_ERROR");
+            throw new TaskException(400, "INVALID_REQUEST");
         }
         var result = new ArrayList<String>();
         for (var item : value) {
+            if (item.isNull()) {
+                throw TaskException.invalidField(key, "REQUIRED");
+            }
             if (!item.isString()) {
-                throw new TaskException(400, "VALIDATION_ERROR");
+                throw new TaskException(400, "INVALID_REQUEST");
             }
             result.add(item.asString());
         }

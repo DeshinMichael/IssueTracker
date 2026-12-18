@@ -26,6 +26,10 @@ public class TaskException extends RuntimeException {
         this.errors = List.copyOf(errors);
     }
 
+    public static TaskException invalidField(String field, String code) {
+        return new TaskException(400, "VALIDATION_ERROR", List.of(new ApiError.FieldError(field, code, "Проверьте поле")));
+    }
+
     public int status() { return status; }
     public ApiError error() { return new ApiError(code, getMessage(), errors); }
 }

@@ -409,8 +409,13 @@ class TaskApiTest extends PostgresTestSupport {
         assertThat(body(perform(user, get(url)))).isEqualTo(saved);
         assertError(update(url, Map.of("title", "Old", "expectedUpdatedAt", task.get("updatedAt"))), 409, "CONFLICT_STATE");
         assertError(update(url, Map.of("assigneeIds", List.of(user()))), 422, "ASSIGNEE_NOT_IN_PROJECT");
-        assertError(update(url, Map.of("columnId", graph.progress())), 400, "VALIDATION_ERROR");
+        assertError(update(url, Map.of("columnId", graph.progress())), 400, "INVALID_REQUEST");
         assertThat(body(perform(user, get(url)))).isEqualTo(saved);
+        var deadline = "2027-01-03T10:00:00Z";
+        var changed = body(update(url, Map.of("description", " Revised ", "dueDate", deadline)));
+        assertThat(changed.get("description").asString()).isEqualTo("Revised");
+        assertThat(changed.get("dueDate").asString()).isEqualTo(deadline);
+        assertThat(body(perform(user, get(url)))).isEqualTo(changed);
     }
 
     private MockHttpServletResponse update(String url, Map<String, ?> input) throws Exception {
@@ -424,9 +429,11 @@ class TaskApiTest extends PostgresTestSupport {
         var second = create(graph, Map.of("title", "B"));
         var third = create(graph, Map.of("title", "C"));
         var url = path(graph) + "/" + third.get("id").asString();
-        assertError(update(url, Map.of("position", 3)), 400, "VALIDATION_ERROR");
+        var outOfRange = update(url, Map.of("position", 3));
+        assertError(outOfRange, 400, "VALIDATION_ERROR");
+        assertThat(body(outOfRange).get("fieldErrors").get(0).get("field").asString()).isEqualTo("position");
         assertError(update(url, Map.of("position", -1)), 400, "VALIDATION_ERROR");
-        assertError(update(url, Map.of("position", 0.5)), 400, "VALIDATION_ERROR");
+        assertError(update(url, Map.of("position", 0.5)), 400, "INVALID_REQUEST");
         var moved = update(url, Map.of("position", 0, "title", "New"));
         assertThat(moved.getStatus()).as(moved.getContentAsString()).isEqualTo(200);
         assertThat(body(moved).get("position").asInt()).isZero();
@@ -481,6 +488,8 @@ class TaskApiTest extends PostgresTestSupport {
         var task = create(graph, Map.of("title", "Original"));
         var suffix = "/" + task.get("id").asString();
         assertError(update(path(other) + suffix, Map.of("title", "Foreign")), 404, "TASK_NOT_FOUND");
+        assertError(update(path(graph) + suffix, Map.of("tags", List.of(Map.of("projectId", other.project(),
+                "name", "api")))), 400, "INVALID_REQUEST");
         assertError(update(path(graph) + suffix, Map.of("tags", List.of("api", " api "))), 400, "VALIDATION_ERROR");
         assertThat(body(perform(user, get(path(graph) + suffix)))).isEqualTo(task);
         assertThat(body(perform(user, get("/api/projects/" + graph.project() + "/tags"))).get("items").isEmpty()).isTrue();
