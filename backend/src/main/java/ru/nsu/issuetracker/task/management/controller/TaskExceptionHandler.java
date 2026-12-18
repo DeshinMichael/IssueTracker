@@ -9,6 +9,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import ru.nsu.issuetracker.history.api.HistoryRequest;
 import ru.nsu.issuetracker.project.management.exception.ProjectNotFoundException;
 import ru.nsu.issuetracker.task.management.exception.TaskException;
 import ru.nsu.issuetracker.web.ApiError;
@@ -39,7 +40,7 @@ public class TaskExceptionHandler {
         return ResponseEntity.status(403).body(new ApiError("FORBIDDEN", "Недостаточно прав", List.of()));
     }
 
-    @ExceptionHandler({HttpMessageNotReadableException.class, HttpMediaTypeNotSupportedException.class})
+    @ExceptionHandler({HistoryRequest.InvalidQuery.class, HttpMessageNotReadableException.class, HttpMediaTypeNotSupportedException.class})
     ResponseEntity<ApiError> invalidRequest() {
         return ResponseEntity.badRequest().body(new ApiError("INVALID_REQUEST", "Некорректный запрос", List.of()));
     }
