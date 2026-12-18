@@ -5,9 +5,14 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.history.api.HistoryWriter;
+import ru.nsu.issuetracker.history.model.EventType;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
+import ru.nsu.issuetracker.project.api.ScopeKind;
+import ru.nsu.issuetracker.security.api.CurrentActor;
+import ru.nsu.issuetracker.task.comment.dto.CommentRequest;
 import ru.nsu.issuetracker.task.comment.entity.Comment;
 import ru.nsu.issuetracker.task.comment.repository.CommentRepository;
 import ru.nsu.issuetracker.task.management.entity.Task;
@@ -19,8 +24,13 @@ public class CommentService {
     private final ProjectAccess access;
     private final TaskRepository tasks;
     private final CommentRepository comments;
+    private final CurrentActor actor;
+    private final HistoryWriter history;
 
-    public CommentService(ProjectAccess access, TaskRepository tasks, CommentRepository comments) {
+    public CommentService(ProjectAccess access, TaskRepository tasks, CommentRepository comments,
+            CurrentActor actor, HistoryWriter history) {
+        this.actor = actor;
+        this.history = history;
         this.access = access;
         this.tasks = tasks;
         this.comments = comments;
@@ -31,6 +41,22 @@ public class CommentService {
         access.require(projectId, ProjectAction.VIEW_TASK, PermissionScope.task(projectId, taskId));
         task(projectId, taskId);
         return new CommentPage(comments.list(taskId, limit, offset), comments.count(taskId));
+    }
+
+    @Transactional
+    public Comment add(UUID projectId, UUID taskId, CommentRequest input) {
+        lockForComment(projectId, taskId);
+        var comment = comments.add(taskId, actor.id(), input.normalized());
+        history.record(EventType.COMMENT_ADDED, projectId, comment.id(), comment.text(), taskId,
+                List.of(history.change("text", null, comment.text())));
+        return comment;
+    }
+
+    private void lockForComment(UUID projectId, UUID taskId) {
+        access.lockForChange(projectId, ProjectAction.VIEW_TASK, PermissionScope.task(projectId, taskId));
+        var task = task(projectId, taskId);
+        access.require(projectId, ProjectAction.COMMENT_TASK,
+                new PermissionScope(projectId, ScopeKind.TASK, taskId, task.columnId()));
     }
 
     private Task task(UUID projectId, UUID taskId) {

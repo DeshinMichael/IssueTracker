@@ -1,12 +1,18 @@
 package ru.nsu.issuetracker.task.comment.controller;
 
 import java.util.Set;
+import org.springframework.http.HttpStatus;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import ru.nsu.issuetracker.task.comment.dto.CommentRequest;
+import ru.nsu.issuetracker.task.comment.entity.Comment;
 import ru.nsu.issuetracker.task.comment.service.CommentService;
 import ru.nsu.issuetracker.task.management.dto.TaskRequestIds;
 import ru.nsu.issuetracker.task.management.exception.TaskException;
@@ -18,6 +24,12 @@ public class CommentController {
 
     public CommentController(CommentService comments) {
         this.comments = comments;
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public Comment add(@PathVariable String projectId, @PathVariable String taskId, @RequestBody CommentRequest input) {
+        return comments.add(TaskRequestIds.parse(projectId), TaskRequestIds.parse(taskId), input);
     }
 
     @GetMapping

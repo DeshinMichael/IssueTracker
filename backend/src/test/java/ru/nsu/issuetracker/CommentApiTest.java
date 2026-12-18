@@ -2,6 +2,7 @@ package ru.nsu.issuetracker;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -76,6 +77,34 @@ class CommentApiTest extends PostgresTestSupport {
     void requiresProjectMembershipAndMatchingTask() throws Exception {
         error(user(), get(url), 404, "PROJECT_NOT_FOUND");
         error(owner, get(url.replace(project.toString(), createProject().toString())), 404, "TASK_NOT_FOUND");
+    }
+
+    @Test
+    void createsAndRecordsMaximumLengthTextWithoutTruncation() throws Exception {
+        var text = "😀".repeat(5000);
+        var item = request(owner, add(" " + text + " "), 201);
+        assertThat(item.get("text").asString()).isEqualTo(text);
+        assertThat(item.at("/author/id").asString()).isEqualTo(owner.toString());
+        assertThat(item.get("taskId").asString()).isEqualTo(task.toString());
+        assertThat(item.get("isEdited").asBoolean()).isFalse();
+        assertThat(item.get("createdAt")).isEqualTo(item.get("updatedAt"));
+        assertThat(request(owner, get(url), 200).at("/items/0")).isEqualTo(item);
+        assertThat(jdbc.queryForObject("""
+                SELECT object_name FROM activity_events
+                WHERE project_id = ? AND task_id = ? AND actor_id = ? AND object_id = ? AND event_type = 'COMMENT_ADDED'
+                """, String.class, project, task, owner, UUID.fromString(item.get("id").asString()))).isEqualTo(text);
+    }
+
+    @Test
+    void rejectsBlankOversizedAndMalformedInput() throws Exception {
+        error(owner, add("  "), 400, "VALIDATION_ERROR");
+        error(owner, add("😀".repeat(5001)), 400, "VALIDATION_ERROR");
+        error(owner, post(url).contentType("application/json").content("{\"text\":123}"), 400, "INVALID_REQUEST");
+        assertThat(request(owner, get(url), 200).get("total").asInt()).isZero();
+    }
+
+    private MockHttpServletRequestBuilder add(String text) {
+        return post(url).contentType("application/json").content(json.writeValueAsString(Map.of("text", text)));
     }
 
     private UUID user() {
