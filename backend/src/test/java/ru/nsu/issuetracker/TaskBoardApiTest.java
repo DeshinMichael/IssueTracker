@@ -51,6 +51,8 @@ class TaskBoardApiTest extends PostgresTestSupport {
         create(Map.of("title", "Fix LOGIN"));
         create(Map.of("title", "Form", "description", "Login 50%_done"));
         create(Map.of("title", "Other", "description", "50xxdone"));
+        create(Map.of("title", "Проверка поиска"));
+        assertTitles("?search=ПОИСК", "Проверка поиска");
         assertTitles("?search=%20logIN%20", "Fix LOGIN", "Form");
         assertTitles("?search=%25_", "Form");
         assertTitles("?search=50%25_done", "Form");
@@ -113,7 +115,7 @@ class TaskBoardApiTest extends PostgresTestSupport {
         create(Map.of("title", "A", "priority", "CRITICAL"));
         create(Map.of("title", "D", "priority", "LOW", "dueDate", "2026-01-03T00:00:00Z"));
         create(Map.of("title", "B", "priority", "HIGH", "dueDate", "2026-01-01T00:00:00Z"));
-        create(Map.of("title", "E"));
+        create(Map.of("title", "E", "assigneeIds", List.of(owner)));
         var next = board("").get("workflow").get("columns").get(1).get("id").asString();
         jdbc.update("UPDATE tasks SET column_id = ?, position = 0 WHERE project_id = ? AND title = 'E'",
                 UUID.fromString(next), project);
@@ -126,6 +128,9 @@ class TaskBoardApiTest extends PostgresTestSupport {
                 """, project);
         assertTitles("?sortBy=" + field + "&sortOrder=ASC", (ascending + " E").split(" "));
         assertTitles("?sortBy=" + field + "&sortOrder=DESC", (descending + " E").split(" "));
+        var filtered = "?assigneeId=unassigned&sortBy=" + field;
+        assertTitles(filtered + "&sortOrder=ASC", ascending.split(" "));
+        assertTitles(filtered + "&sortOrder=DESC", descending.split(" "));
     }
 
     @Test
@@ -137,6 +142,48 @@ class TaskBoardApiTest extends PostgresTestSupport {
         var expected = jdbc.queryForList("SELECT title FROM tasks WHERE project_id = ? ORDER BY created_at, id",
                 String.class, project);
         assertTitles("?sortBy=priority&sortOrder=DESC", expected.toArray(String[]::new));
+    }
+
+    @Test
+    void combinesConditionsWithoutTrimmingCardDataAndResetsToOriginalBoard() throws Exception {
+        var member = addMember();
+        create(Map.of("title", "Fix login", "priority", "HIGH", "dueDate", "2020-03-01T00:00:00Z",
+                "assigneeIds", List.of(owner, member), "tags", List.of("api", "web", "extra")));
+        create(Map.of("title", "Fix form", "priority", "CRITICAL", "dueDate", "2020-02-01T00:00:00Z",
+                "tags", List.of("api", "web")));
+        create(Map.of("title", "Fix other", "priority", "HIGH", "dueDate", "2020-02-01T00:00:00Z",
+                "tags", List.of("api")));
+        create(Map.of("title", "Fix later", "priority", "LOW", "dueDate", "2020-02-01T00:00:00Z",
+                "tags", List.of("api", "web")));
+        var original = board("");
+        var query = "?search=fix&priority=HIGH,CRITICAL&assigneeId=" + owner + ",unassigned"
+                + "&tag=api&tag=web&tagMode=ALL&dueAfter=2020-01-01T00:00:00Z&dueBefore=2020-03-01T00:00:00Z"
+                + "&overdue=true&sortBy=priority&sortOrder=DESC";
+        var filtered = board(query);
+        assertThat(filtered.get("tasks").valueStream())
+                .containsExactly(original.get("tasks").get(1), original.get("tasks").get(0));
+        assertThat(filtered.get("workflow")).isEqualTo(original.get("workflow"));
+        var empty = board("?tag=missing");
+        assertThat(empty.get("tasks").isArray()).isTrue();
+        assertThat(empty.get("tasks").isEmpty()).isTrue();
+        assertThat(empty.get("workflow")).isEqualTo(original.get("workflow"));
+        assertThat(board("")).isEqualTo(original);
+    }
+
+    @Test
+    void restrictsResultsToTheRequestedProjectAndItsCurrentMembers() throws Exception {
+        var member = addMember();
+        create(Map.of("title", "Local", "tags", List.of("api")));
+        var other = createProject();
+        request(owner, post("/api/projects/" + other + "/tasks").contentType("application/json")
+                .content(json.writeValueAsString(Map.of("title", "Foreign", "tags", List.of("api")))), 201);
+        var query = "?tag=api&assigneeId=unassigned&sortBy=title";
+        assertTitles(query, "Local");
+        var visible = request(member, get(path + "/board" + query), 200);
+        assertThat(visible.get("tasks")).isEqualTo(board(query).get("tasks"));
+        jdbc.update("DELETE FROM project_members WHERE project_id = ? AND user_id = ?", project, member);
+        var denied = request(member, get(path + "/board" + query), 404);
+        assertThat(denied.get("code").asString()).isEqualTo("PROJECT_NOT_FOUND");
     }
 
     private UUID user() {
