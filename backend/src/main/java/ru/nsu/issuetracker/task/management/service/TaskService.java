@@ -9,7 +9,11 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.history.api.HistoryQueries;
+import ru.nsu.issuetracker.history.api.HistoryFilter;
+import ru.nsu.issuetracker.history.api.HistoryResponse;
 import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
 import ru.nsu.issuetracker.history.model.FieldChange;
@@ -43,11 +47,12 @@ public class TaskService implements ColumnTasks {
     private final CurrentActor currentUser;
     private final TaskReadService read;
     private final HistoryWriter history;
+    private final HistoryQueries historyQueries;
     private final TagService tags;
 
     public TaskService(TaskRepository tasks, ProjectAccess access, WorkflowQueries workflows,
             ProjectMembers members, CurrentActor currentUser, TaskReadService read, HistoryWriter history,
-            TagService tags, PermissionScopes permissions) {
+            TagService tags, PermissionScopes permissions, HistoryQueries historyQueries) {
         this.permissions = permissions;
         this.tasks = tasks;
         this.tags = tags;
@@ -57,6 +62,7 @@ public class TaskService implements ColumnTasks {
         this.currentUser = currentUser;
         this.read = read;
         this.history = history;
+        this.historyQueries = historyQueries;
     }
 
     @Transactional
@@ -88,12 +94,21 @@ public class TaskService implements ColumnTasks {
         return details;
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public HistoryResponse history(UUID projectId, UUID taskId, HistoryFilter filter) {
+        requireTask(projectId, taskId);
+        return historyQueries.forTask(projectId, taskId, filter);
+    }
+
     @Transactional(readOnly = true)
     public TaskDetails get(UUID projectId, UUID taskId) {
+        return read.details(requireTask(projectId, taskId));
+    }
+
+    private Task requireTask(UUID projectId, UUID taskId) {
         access.require(projectId, ProjectAction.VIEW_TASK, PermissionScope.task(projectId, taskId));
-        var task = tasks.findByIdAndProjectId(taskId, projectId)
+        return tasks.findByIdAndProjectId(taskId, projectId)
                 .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
-        return read.details(task);
     }
 
     private Task lockTask(UUID projectId, UUID taskId) {
