@@ -34,6 +34,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -315,6 +316,49 @@ class HistoryApiTest extends PostgresTestSupport {
         historyError(user, url + "/history?eventType=TASK_CREATED", 400, "INVALID_REQUEST");
         historyError(UUID.randomUUID(), url + "/history", 404, "PROJECT_NOT_FOUND");
         historyError(user, path(project()) + "/" + task + "/history", 404, "TASK_NOT_FOUND");
+    }
+
+    @Test
+    void projectHistoryKeepsSnapshotsAfterRemovingTheActorAndDeletingTheTask() throws Exception {
+        var project = project();
+        var base = "/api/projects/" + project;
+        var task = UUID.fromString(body(task(project, Map.of("title", "Original"))).get("id").asString());
+        var mover = member(project);
+        jdbc.update("""
+                INSERT INTO permission_rules (role_id, action, scope_type, scope_id)
+                SELECT role_id, 'MOVE_TASK', 'PROJECT', project_id FROM project_members
+                WHERE project_id = ? AND user_id = ?
+                """, project, mover);
+        var columns = columns(project);
+        assertThat(move(mover, project, task, columns).getStatus()).isEqualTo(200);
+        var activity = base + "/members/" + mover + "/activity";
+        var event = readHistory(user, activity).at("/items/0");
+        var time = event.get("createdAt").asString();
+        assertThat(event.get("eventType").asString()).isEqualTo("TASK_MOVED");
+        assertThat(event.at("/changes/0/field").asString()).isEqualTo("columnId");
+        assertThat(event.at("/changes/0/oldValue/name").asString()).isEqualTo(columns.get(0).get("name"));
+        assertThat(event.at("/changes/0/newValue/name").asString()).isEqualTo(columns.get(1).get("name"));
+        assertThat(perform(user, delete(base + "/members/" + mover)).getStatus()).isEqualTo(204);
+        assertThat(perform(user, delete(path(project) + "/" + task)).getStatus()).isEqualTo(204);
+        jdbc.update("UPDATE users SET display_name = 'Changed' WHERE id = ?", mover);
+        historyError(user, activity, 404, "MEMBER_NOT_FOUND");
+        historyError(user, path(project) + "/" + task + "/history", 404, "TASK_NOT_FOUND");
+        var query = base + "/history?eventType=TASK_MOVED,TASK_CREATED&actorId=" + mover;
+        var page = readHistory(user, query + "&from=" + time + "&to=" + time);
+        assertThat(page.get("total").asInt()).isOne();
+        assertThat(page.at("/items/0")).isEqualTo(event);
+        assertThat(readHistory(user, query).get("total").asInt()).isOne();
+        var deleted = readHistory(user, base + "/history?eventType=TASK_DELETED").at("/items/0");
+        assertThat(deleted.get("taskId").asString()).isEqualTo(task.toString());
+        assertThat(deleted.get("objectName").asString()).isEqualTo("Original");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"limit=0", "limit=abc", "offset=-1", "limit=1&limit=2", "unknown=0",
+            "eventType=UNKNOWN", "eventType=TASK_MOVED,", "actorId=1-2-3-4-5", "from=yesterday",
+            "from=2026-12-02T00:00:00Z&to=2026-12-01T00:00:00Z"})
+    void rejectsMalformedHistoryFilters(String query) throws Exception {
+        historyError(user, "/api/projects/" + project() + "/history?" + query, 400, "INVALID_REQUEST");
     }
 
     private UUID member(UUID project) {

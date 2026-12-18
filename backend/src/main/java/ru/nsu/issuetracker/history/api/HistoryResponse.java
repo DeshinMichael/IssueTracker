@@ -17,7 +17,8 @@ public record HistoryResponse(List<Item> items, long total) {
             String objectName, List<Change> changes, Instant createdAt) {
         static Item from(ActivityEvent event) {
             var changes = event.changes().stream()
-                    .map(change -> new Change(change.field(), change.beforeValue(), change.afterValue())).toList();
+                    .map(change -> new Change(change.field().equals("column") ? "columnId" : change.field(),
+                            change.beforeValue(), change.afterValue())).toList();
             return new Item(event.id(), event.projectId(), event.taskId(), new Actor(event.actorId(), event.actorName()),
                     event.eventType(), event.objectId(), event.objectName(), changes, event.occurredAt());
         }
