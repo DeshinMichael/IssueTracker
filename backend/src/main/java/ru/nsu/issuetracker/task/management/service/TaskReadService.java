@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import ru.nsu.issuetracker.task.management.dto.TaskCard;
 import ru.nsu.issuetracker.task.management.dto.TaskDetails;
+import ru.nsu.issuetracker.task.management.dto.TaskFilter;
 import ru.nsu.issuetracker.task.management.dto.TaskPerson;
 import ru.nsu.issuetracker.task.management.entity.Task;
 import ru.nsu.issuetracker.task.management.repository.TaskRepository;
@@ -35,8 +36,8 @@ public class TaskReadService {
                 refs.people().get(task.creatorId()), task.createdAt(), task.updatedAt());
     }
 
-    public List<TaskCard> cards(UUID projectId) {
-        var found = tasks.findForBoard(projectId);
+    public List<TaskCard> cards(UUID projectId, TaskFilter filter) {
+        var found = tasks.findForBoard(projectId, filter);
         if (found.isEmpty()) {
             return List.of();
         }
