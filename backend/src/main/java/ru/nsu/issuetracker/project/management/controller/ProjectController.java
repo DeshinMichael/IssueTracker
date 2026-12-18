@@ -1,8 +1,11 @@
 package ru.nsu.issuetracker.project.management.controller;
 
 import java.net.URI;
+import java.util.UUID;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,6 +29,14 @@ public class ProjectController {
         var project = service.create(request);
         return ResponseEntity.created(URI.create("/api/projects/" + project.id() + "/board")).body(project);
     }
+
+    @DeleteMapping("/{projectId}")
+    public ResponseEntity<Void> delete(@PathVariable UUID projectId, @RequestBody DeleteProjectRequest request) {
+        service.delete(projectId, request.confirmationName());
+        return ResponseEntity.noContent().build();
+    }
+
+    public record DeleteProjectRequest(String confirmationName) { }
 
     @GetMapping
     public ProjectList list() {

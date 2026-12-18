@@ -1,6 +1,7 @@
 package ru.nsu.issuetracker.task.management.entity;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -95,6 +96,17 @@ public class Task {
     public int position() { return position; }
     public Instant createdAt() { return createdAt; }
     public Instant updatedAt() { return updatedAt; }
+
+    public Instant nextUpdate() {
+        var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        return now.isAfter(updatedAt) ? now : updatedAt.plus(1, ChronoUnit.MICROS);
+    }
+
+    public void unassign(UUID userId) {
+        if (assignees.removeIf(person -> person.userId().equals(userId))) {
+            updatedAt = nextUpdate();
+        }
+    }
 
     public void updateDetails(String title, String description, String priority, Instant dueDate,
             List<UUID> assigneeIds, List<String> tags, Instant changedAt) {

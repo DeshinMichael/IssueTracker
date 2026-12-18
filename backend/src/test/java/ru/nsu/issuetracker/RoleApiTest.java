@@ -29,6 +29,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -372,6 +373,139 @@ class RoleApiTest extends PostgresTestSupport {
         assertThat(saved.get("tags").get(0).asString()).isEqualTo("api");
     }
 
+    @Test
+    void removesMemberFromTasksAndRestrictionsOnlyInThisProject() throws Exception {
+        var other = createProject(member).get("id").asString();
+        var task = request(admin, post(path + "/tasks").contentType("application/json")
+                .content(json.writeValueAsString(Map.of("title", "Fix", "assigneeIds", List.of(member, admin)))), 201);
+        var id = UUID.fromString(task.get("id").asString());
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'EDIT_TASK', 'TASK', ?, ARRAY[?])", memberRole, id, member);
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'ADD_TAG', 'TASK', ?, ARRAY[?, ?])", memberRole, id, member, admin);
+        request(admin, delete(path + "/members/" + member), 204);
+        assertThat(request(member, get(path + "/board"), 404).get("code").asString()).isEqualTo("PROJECT_NOT_FOUND");
+        request(member, get("/api/projects/" + other + "/board"), 200);
+        var updated = request(admin, get(path + "/tasks/" + id), 200);
+        assertThat(updated.get("assignees").size()).isOne();
+        assertThat(updated.get("assignees").get(0).get("id").asString()).isEqualTo(admin.toString());
+        assertThat(updated.get("updatedAt")).isNotEqualTo(task.get("updatedAt"));
+        assertThat(jdbc.queryForList("SELECT action FROM permission_rules WHERE role_id = ?", String.class, memberRole))
+                .containsExactly("ADD_TAG");
+        assertThat(jdbc.queryForObject("SELECT user_restrictions = ARRAY[?] FROM permission_rules WHERE role_id = ?",
+                Boolean.class, admin, memberRole)).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT changes->0->'beforeValue'->0->>'id' FROM activity_events
+                WHERE task_id = ? AND event_type = 'TASK_UPDATED'
+                """, String.class, id)).isEqualTo(member.toString());
+        assertThat(jdbc.queryForObject("""
+                SELECT object_name FROM activity_events WHERE project_id = ? AND object_id = ? AND event_type = 'MEMBER_REMOVED'
+                """, String.class, project, member)).isEqualTo("User");
+        request(admin, delete(path + "/members/" + member), 404);
+    }
+
+    @Test
+    void allowsLeavingWithoutRemovalRightsButProtectsLastAdmin() throws Exception {
+        var removeAdmin = path + "/members/" + admin;
+        request(member, delete(removeAdmin), 403);
+        assertThat(request(admin, delete(removeAdmin), 409).get("code").asString()).isEqualTo("LAST_PROJECT_ADMIN");
+        request(member, delete(path + "/members/" + member), 204);
+        request(admin, delete(removeAdmin), 409);
+        assertThat(roleOf(admin)).isEqualTo(adminRole);
+    }
+
+    @Test
+    void requiresAdminAndExactProjectNameBeforeDeletion() throws Exception {
+        var correct = "{\"confirmationName\":\"Project\"}";
+        request(member, delete(path).contentType("application/json").content(correct), 403);
+        request(user(), delete(path).contentType("application/json").content(correct), 404);
+        for (var body : List.of("{}", "{\"confirmationName\":null}", "{\"confirmationName\":\"\"}")) {
+            var error = request(admin, delete(path).contentType("application/json").content(body), 400);
+            assertThat(error.get("code").asString()).isEqualTo("VALIDATION_ERROR");
+            assertThat(error.get("fieldErrors").get(0).get("code").asString()).isEqualTo("REQUIRED");
+        }
+        for (var name : List.of("project", " Project", "Project ")) {
+            var body = json.writeValueAsString(Map.of("confirmationName", name));
+            var error = request(admin, delete(path).contentType("application/json").content(body), 400);
+            assertThat(error.get("code").asString()).isEqualTo("INVALID_CONFIRMATION");
+        }
+        assertUnchanged();
+    }
+
+    @Test
+    void delegatedAdminDeletesOnlyTheConfirmedProjectAndItsHistory() throws Exception {
+        var other = createProject(admin).get("id").asString();
+        var otherPath = "/api/projects/" + other;
+        var otherTask = request(admin, post(otherPath + "/tasks").contentType("application/json")
+                .content("{\"title\":\"Keep\"}"), 201);
+        var task = request(admin, post(path + "/tasks").contentType("application/json")
+                .content(json.writeValueAsString(Map.of("title", "Fix", "assigneeIds", List.of(member), "tags", List.of("bug")))), 201);
+        var id = UUID.fromString(task.get("id").asString());
+        request(admin, post(path + "/tasks/" + id + "/comments").contentType("application/json")
+                .content("{\"text\":\"Note\"}"), 201);
+        jdbc.update("""
+                INSERT INTO project_invitations (id, project_id, invitee_id, initiator_id, email, role_id, role_name,
+                    token_hash, status, delivery_status, created_at, expires_at)
+                VALUES (?, ?, ?, ?, 'invite@example.com', ?, 'Member', ?, 'PENDING', 'SENT', now(), now() + interval '7 days')
+                """, UUID.randomUUID(), project, user(), admin, memberRole, UUID.randomUUID().toString());
+        assign(admin, member, adminRole, 200);
+        request(member, delete(path).contentType("application/json").content("{\"confirmationName\":\"Project\"}"), 204);
+        request(admin, get(path + "/board"), 404);
+        for (var table : List.of("tasks", "workflows", "roles", "project_members", "project_invitations",
+                "project_tags", "activity_events")) {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE project_id = ?", Long.class, project))
+                    .as(table).isZero();
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM task_comments WHERE task_id = ?", Long.class, id)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE id IN (?, ?)", Long.class, admin, member)).isEqualTo(2);
+        request(admin, get(otherPath + "/tasks/" + otherTask.get("id").asString()), 200);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_events WHERE project_id = ?", Long.class,
+                UUID.fromString(other))).isEqualTo(2);
+    }
+
+    @Test
+    void concurrentAdminExitsLeaveOneAdministrator() throws Exception {
+        assign(admin, member, adminRole, 200);
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> leave(start, admin));
+            var second = pool.submit(() -> leave(start, member));
+            assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(204, 409);
+        }
+        assertThat(jdbc.queryForList("SELECT role_id FROM project_members WHERE project_id = ?", UUID.class, project))
+                .containsExactly(adminRole);
+        assertThat(eventCount()).isEqualTo(3);
+    }
+
+    private int leave(CyclicBarrier start, UUID actor) throws Exception {
+        var auth = UsernamePasswordAuthenticationToken.authenticated(actor, null, List.of());
+        var request = delete(path + "/members/" + actor).with(authentication(auth)).with(csrf().asHeader());
+        start.await(10, TimeUnit.SECONDS);
+        return mvc.perform(request).andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    void historyFailureRestoresDeletedTaskAndRemovedMemberWithAssignments() throws Exception {
+        var task = request(admin, post(path + "/tasks").contentType("application/json")
+                .content(json.writeValueAsString(Map.of("title", "Fix", "assigneeIds", List.of(member)))), 201);
+        var url = path + "/tasks/" + task.get("id").asString();
+        request(admin, post(url + "/comments").contentType("application/json").content("{\"text\":\"Keep\"}"), 201);
+        var count = eventCount();
+        doAnswer(call -> {
+            call.callRealMethod();
+            ActivityEvent event = call.getArgument(0);
+            if (event.eventType() == EventType.TASK_DELETED || event.eventType() == EventType.MEMBER_REMOVED) {
+                throw new IllegalStateException("History unavailable");
+            }
+            return null;
+        }).when(events).append(any());
+        request(admin, delete(url), 500);
+        request(admin, delete(path + "/members/" + member), 500);
+        assertThat(request(member, get(url), 200)).isEqualTo(task);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM task_comments WHERE task_id = ?", Long.class,
+                UUID.fromString(task.get("id").asString()))).isOne();
+        assertThat(eventCount()).isEqualTo(count);
+    }
+
     private Map<String, ?> rule(String action, String scope, Object id) {
         return Map.of("action", action, "scopeType", scope, "scopeId", id);
     }
@@ -437,6 +571,6 @@ class RoleApiTest extends PostgresTestSupport {
         var response = mvc.perform(request.with(authentication(auth)).with(csrf().asHeader())).andReturn().getResponse();
         var body = response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         assertThat(response.getStatus()).as(body).isEqualTo(status);
-        return json.readTree(body);
+        return body.isEmpty() ? json.nullNode() : json.readTree(body);
     }
 }

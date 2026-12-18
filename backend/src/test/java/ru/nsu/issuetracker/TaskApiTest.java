@@ -38,6 +38,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -493,6 +494,38 @@ class TaskApiTest extends PostgresTestSupport {
         assertError(update(path(graph) + suffix, Map.of("tags", List.of("api", " api "))), 400, "VALIDATION_ERROR");
         assertThat(body(perform(user, get(path(graph) + suffix)))).isEqualTo(task);
         assertThat(body(perform(user, get("/api/projects/" + graph.project() + "/tags"))).get("items").isEmpty()).isTrue();
+    }
+
+    @Test
+    void deletesTaskAndScopedRulesButKeepsSnapshotsAndClosesPositionGap() throws Exception {
+        var graph = graph(user);
+        var project = UUID.fromString(graph.project());
+        var actor = user();
+        var role = UUID.randomUUID();
+        jdbc.update("INSERT INTO roles VALUES (?, ?, 'Restricted', false)", role, project);
+        jdbc.update("INSERT INTO project_members VALUES (?, ?, ?)", project, actor, role);
+        var task = create(graph, Map.of("title", "Removed", "tags", List.of("tag"), "assigneeIds", List.of(actor)));
+        var id = UUID.fromString(task.get("id").asString());
+        var url = path(graph) + "/" + id;
+        var next = create(graph, Map.of("title", "Next"));
+        assertThat(perform(user, post(url + "/comments").contentType("application/json")
+                .content("{\"text\":\"Note\"}")).getStatus()).isEqualTo(201);
+        assertError(perform(user, delete(path(graph(user)) + "/" + id)), 404, "TASK_NOT_FOUND");
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'DELETE_TASK', 'TASK', ?, ARRAY[?])", role, id, user);
+        assertError(perform(actor, delete(url)), 403, "FORBIDDEN");
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'DELETE_TASK', 'COLUMN', ?, ARRAY[?])",
+                role, UUID.fromString(graph.start()), actor);
+        assertThat(perform(actor, delete(url)).getStatus()).isEqualTo(204);
+        assertError(perform(user, get(url)), 404, "TASK_NOT_FOUND");
+        for (var table : List.of("task_assignees", "task_tags", "task_comments")) {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE task_id = ?", Long.class, id)).isZero();
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM permission_rules WHERE scope_id = ?", Long.class, id)).isZero();
+        assertThat(jdbc.queryForList("SELECT event_type FROM activity_events WHERE task_id = ?", String.class, id))
+                .containsExactlyInAnyOrder("TASK_CREATED", "COMMENT_ADDED", "TASK_DELETED");
+        assertThat(jdbc.queryForObject("SELECT object_name FROM activity_events WHERE task_id = ? AND event_type = 'TASK_DELETED'",
+                String.class, id)).isEqualTo("Removed");
+        assertThat(row(next).get("position")).isEqualTo(0);
     }
 
     private long moveEventCount(JsonNode task) {

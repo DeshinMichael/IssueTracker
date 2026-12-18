@@ -2,6 +2,8 @@ package ru.nsu.issuetracker.project.membership.controller;
 
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,6 +25,12 @@ public class ProjectMemberController {
     @GetMapping
     public MemberList list(@PathVariable UUID projectId) {
         return new MemberList(service.list(projectId));
+    }
+
+    @DeleteMapping("/{userId}")
+    public ResponseEntity<Void> remove(@PathVariable UUID projectId, @PathVariable UUID userId) {
+        service.remove(projectId, userId);
+        return ResponseEntity.noContent().build();
     }
 
     @PatchMapping("/{userId}")
