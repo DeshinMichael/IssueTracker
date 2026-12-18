@@ -42,6 +42,15 @@ class BoardTypeMigrationTest extends PostgresTestSupport {
                 """, event, project, user, task, task);
 
         config.target("5").load().migrate();
+        jdbc.update("INSERT INTO task_tags (task_id, name, position) VALUES (?, 'legacy', 0)", task);
+        jdbc.update("UPDATE tasks SET position = 3 WHERE id = ?", task);
+        config.target("15").load().migrate();
+
+        assertThat(jdbc.queryForObject("""
+                SELECT p.color FROM project_tags p JOIN task_tags tag ON p.name = tag.name
+                WHERE p.project_id = ? AND tag.task_id = ? AND p.name = 'legacy'
+                """, String.class, project, task)).matches("#[0-9A-F]{6}");
+        assertThat(jdbc.queryForObject("SELECT position FROM tasks WHERE id = ?", Integer.class, task)).isZero();
 
         assertThat(jdbc.queryForMap("SELECT * FROM projects WHERE id = ?", project))
                 .containsEntry("name", "Existing").doesNotContainKey("board_type");

@@ -2,28 +2,35 @@ package ru.nsu.issuetracker.task.management.service;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
+import ru.nsu.issuetracker.history.model.FieldChange;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.api.ProjectMembers;
+import ru.nsu.issuetracker.project.api.ScopeKind;
 import ru.nsu.issuetracker.security.api.CurrentActor;
 import ru.nsu.issuetracker.task.management.dto.CreateTaskRequest;
 import ru.nsu.issuetracker.task.management.dto.MoveTaskRequest;
 import ru.nsu.issuetracker.task.management.dto.TaskDetails;
+import ru.nsu.issuetracker.task.management.dto.TaskPatch;
 import ru.nsu.issuetracker.task.management.entity.Task;
 import ru.nsu.issuetracker.task.management.exception.TaskException;
 import ru.nsu.issuetracker.task.management.repository.TaskRepository;
+import ru.nsu.issuetracker.task.tag.service.TagService;
 import ru.nsu.issuetracker.workflow.api.ColumnTasks;
 import ru.nsu.issuetracker.workflow.api.WorkflowQueries;
 import ru.nsu.issuetracker.workflow.entity.WorkflowColumn;
+import tools.jackson.databind.JsonNode;
 
 @Service
 public class TaskService implements ColumnTasks {
@@ -34,10 +41,13 @@ public class TaskService implements ColumnTasks {
     private final CurrentActor currentUser;
     private final TaskReadService read;
     private final HistoryWriter history;
+    private final TagService tags;
 
     public TaskService(TaskRepository tasks, ProjectAccess access, WorkflowQueries workflows,
-            ProjectMembers members, CurrentActor currentUser, TaskReadService read, HistoryWriter history) {
+            ProjectMembers members, CurrentActor currentUser, TaskReadService read, HistoryWriter history,
+            TagService tags) {
         this.tasks = tasks;
+        this.tags = tags;
         this.access = access;
         this.workflows = workflows;
         this.members = members;
@@ -54,6 +64,10 @@ public class TaskService implements ColumnTasks {
         var input = request.normalized();
         if (!members.areMembers(projectId, input.assigneeIds())) {
             throw new TaskException(422, "ASSIGNEE_NOT_IN_PROJECT");
+        }
+        if (!input.tags().isEmpty()) {
+            access.require(projectId, ProjectAction.ADD_TAG, PermissionScope.column(projectId, column.id()));
+            tags.addMissing(projectId, input.tags());
         }
         var task = new Task(UUID.randomUUID(), projectId, column.workflowId(), column.id(), currentUser.id(),
                 input.title(), input.description(), input.priority(), input.dueDate(),
@@ -80,6 +94,89 @@ public class TaskService implements ColumnTasks {
     }
 
     @Transactional
+    public TaskDetails update(UUID projectId, UUID taskId, JsonNode fields) {
+        access.lockForChange(projectId, ProjectAction.VIEW_TASK, PermissionScope.task(projectId, taskId));
+        var task = tasks.findByIdAndProjectId(taskId, projectId)
+                .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
+        var patch = new TaskPatch(fields);
+        var scope = new PermissionScope(projectId, ScopeKind.TASK, taskId, task.columnId());
+        if (patch.editsDetails()) {
+            access.require(projectId, ProjectAction.EDIT_TASK, scope);
+        }
+        if (patch.editsTags()) {
+            access.require(projectId, ProjectAction.ADD_TAG, scope);
+        }
+        patch.checkVersion(task.updatedAt());
+        var before = read.details(task);
+        var input = patch.normalized(before);
+        if (!members.areMembers(projectId, input.assigneeIds())) {
+            throw new TaskException(422, "ASSIGNEE_NOT_IN_PROJECT");
+        }
+        int position = patch.position(task.position());
+        if (position == task.position()
+                && input.title().equals(before.title()) && Objects.equals(input.description(), before.description())
+                && input.priority().equals(before.priority()) && Objects.equals(input.dueDate(), before.dueDate())
+                && input.tags().equals(before.tags())
+                && input.assigneeIds().equals(before.assignees().stream().map(person -> person.id()).toList())) {
+            return before;
+        }
+        if (patch.editsTags()) {
+            tags.addMissing(projectId, input.tags());
+        }
+        if (position != task.position()) {
+            reorder(task, position);
+        }
+        task.updateDetails(input.title(), input.description(), input.priority(), input.dueDate(),
+                input.assigneeIds(), input.tags(), nextUpdate(task));
+        tasks.flush();
+        var after = read.details(task);
+        var changes = new ArrayList<FieldChange>();
+        changed(changes, "title", before.title(), after.title());
+        changed(changes, "description", before.description(), after.description());
+        changed(changes, "priority", before.priority(), after.priority());
+        changed(changes, "assignees", before.assignees(), after.assignees());
+        changed(changes, "position", before.position(), after.position());
+        changed(changes, "tags", before.tags(), after.tags());
+        changed(changes, "dueDate", before.dueDate(), after.dueDate());
+        history.record(EventType.TASK_UPDATED, projectId, taskId, task.title(), taskId, changes);
+        return after;
+    }
+
+    private void reorder(Task task, int position) {
+        var column = tasks.findByProjectIdAndColumnIdOrderByPosition(task.projectId(), task.columnId());
+        if (position >= column.size()) {
+            throw TaskException.invalidField("position", "INVALID_FORMAT");
+        }
+        tasks.deferPositionCheck();
+        column.remove(task);
+        column.add(position, task);
+        task.moveTo(task.columnId(), position, task.updatedAt());
+        renumber(column);
+    }
+
+    private void renumber(List<Task> column) {
+        for (int position = 0; position < column.size(); position++) {
+            var task = column.get(position);
+            if (task.position() != position) {
+                var change = history.change("position", task.position(), position);
+                task.moveTo(task.columnId(), position, nextUpdate(task));
+                history.record(EventType.TASK_UPDATED, task.projectId(), task.id(), task.title(), task.id(), List.of(change));
+            }
+        }
+    }
+
+    private Instant nextUpdate(Task task) {
+        var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        return now.isAfter(task.updatedAt()) ? now : task.updatedAt().plus(1, ChronoUnit.MICROS);
+    }
+
+    private void changed(List<FieldChange> changes, String field, Object before, Object after) {
+        if (!Objects.equals(before, after)) {
+            changes.add(history.change(field, before, after));
+        }
+    }
+
+    @Transactional
     public TaskDetails move(UUID projectId, UUID taskId, MoveTaskRequest request) {
         access.lockForChange(projectId, ProjectAction.VIEW_TASK, PermissionScope.task(projectId, taskId));
         var input = request.normalized();
@@ -96,6 +193,9 @@ public class TaskService implements ColumnTasks {
         access.require(projectId, ProjectAction.MOVE_TASK,
                 PermissionScope.transition(projectId, transition.id(), source.id()));
         move(projectId, task, source, target, tasks.nextPosition(target.id()));
+        tasks.flush();
+        tasks.deferPositionCheck();
+        renumber(tasks.findByProjectIdAndColumnIdOrderByPosition(projectId, source.id()));
         tasks.flush();
         return read.details(task);
     }
@@ -117,7 +217,7 @@ public class TaskService implements ColumnTasks {
     }
 
     private void move(UUID projectId, Task task, WorkflowColumn source, WorkflowColumn target, int position) {
-        task.moveTo(target.id(), position, Instant.now().truncatedTo(ChronoUnit.MICROS));
+        task.moveTo(target.id(), position, nextUpdate(task));
         history.record(EventType.TASK_MOVED, projectId, task.id(), task.title(), task.id(), List.of(
                 history.change("column", Map.of("id", source.id(), "name", source.name()),
                         Map.of("id", target.id(), "name", target.name()))));

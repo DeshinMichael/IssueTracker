@@ -1,8 +1,11 @@
 package ru.nsu.issuetracker.task.management.controller;
 
 import java.net.URI;
+import java.util.List;
+import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -13,14 +16,24 @@ import ru.nsu.issuetracker.task.management.dto.MoveTaskRequest;
 import ru.nsu.issuetracker.task.management.dto.TaskDetails;
 import ru.nsu.issuetracker.task.management.dto.TaskRequestIds;
 import ru.nsu.issuetracker.task.management.service.TaskService;
+import ru.nsu.issuetracker.task.tag.entity.Tag;
+import ru.nsu.issuetracker.task.tag.service.TagService;
+import tools.jackson.databind.JsonNode;
 
 @RestController
 @RequestMapping("/api/projects")
 public class TaskController {
     private final TaskService tasks;
+    private final TagService tags;
 
-    public TaskController(TaskService tasks) {
+    public TaskController(TaskService tasks, TagService tags) {
         this.tasks = tasks;
+        this.tags = tags;
+    }
+
+    @GetMapping("/{projectId}/tags")
+    public Map<String, List<Tag>> tags(@PathVariable String projectId) {
+        return Map.of("items", tags.options(TaskRequestIds.parse(projectId)));
     }
 
     @PostMapping("/{projectId}/tasks")
@@ -32,6 +45,11 @@ public class TaskController {
     @GetMapping("/{projectId}/tasks/{taskId}")
     public TaskDetails get(@PathVariable String projectId, @PathVariable String taskId) {
         return tasks.get(TaskRequestIds.parse(projectId), TaskRequestIds.parse(taskId));
+    }
+
+    @PatchMapping("/{projectId}/tasks/{taskId}")
+    public TaskDetails update(@PathVariable String projectId, @PathVariable String taskId, @RequestBody JsonNode patch) {
+        return tasks.update(TaskRequestIds.parse(projectId), TaskRequestIds.parse(taskId), patch);
     }
 
     @PostMapping("/{projectId}/tasks/{taskId}/move")

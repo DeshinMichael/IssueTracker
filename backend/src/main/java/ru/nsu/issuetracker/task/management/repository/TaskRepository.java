@@ -5,11 +5,16 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import ru.nsu.issuetracker.task.management.entity.Task;
 
 public interface TaskRepository extends JpaRepository<Task, UUID> {
+    @Modifying
+    @Query(value = "SET CONSTRAINTS tasks_column_id_position_key DEFERRED", nativeQuery = true)
+    void deferPositionCheck();
+
     boolean existsByProjectIdAndColumnId(UUID projectId, UUID columnId);
 
     List<Task> findByProjectIdAndColumnIdOrderByPosition(UUID projectId, UUID columnId);

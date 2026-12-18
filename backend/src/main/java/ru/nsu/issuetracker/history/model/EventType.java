@@ -8,5 +8,6 @@ public enum EventType {
     MEMBER_JOINED,
     MEMBER_ROLE_CHANGED,
     TASK_CREATED,
+    TASK_UPDATED,
     TASK_MOVED
 }

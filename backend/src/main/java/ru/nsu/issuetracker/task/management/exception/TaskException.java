@@ -18,12 +18,16 @@ public class TaskException extends RuntimeException {
             case "TASK_NOT_FOUND" -> "Задача не найдена";
             case "COLUMN_NOT_FOUND" -> "Колонка не найдена";
             case "ASSIGNEE_NOT_IN_PROJECT" -> "Исполнитель не участвует в проекте";
-            case "CONFLICT_STATE" -> "Задача уже перемещена, обновите доску";
+            case "CONFLICT_STATE" -> "Задача уже изменена, обновите доску";
             default -> "Некорректный запрос";
         });
         this.status = status;
         this.code = code;
         this.errors = List.copyOf(errors);
+    }
+
+    public static TaskException invalidField(String field, String code) {
+        return new TaskException(400, "VALIDATION_ERROR", List.of(new ApiError.FieldError(field, code, "Проверьте поле")));
     }
 
     public int status() { return status; }

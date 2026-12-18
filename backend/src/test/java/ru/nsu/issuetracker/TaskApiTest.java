@@ -39,6 +39,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 @SpringBootTest(properties = {"spring.docker.compose.enabled=false", "issuetracker.local.enabled=false",
@@ -369,6 +370,129 @@ class TaskApiTest extends PostgresTestSupport {
                         .contentType("application/json").content(payload)).andReturn().getResponse(), 403, "CSRF_INVALID");
         assertThat(row(task)).isEqualTo(before);
         assertThat(moveEventCount(task)).isZero();
+    }
+
+    @Test
+    void catalogReusesColorsAndSeparatesProjects() throws Exception {
+        var graph = graph(user);
+        var url = "/api/projects/" + graph.project() + "/tags";
+        create(graph, Map.of("title", "One", "tags", List.of(" backend ")));
+        var first = body(perform(user, get(url))).get("items");
+        assertThat(first.size()).isOne();
+        assertThat(first.get(0).get("name").asString()).isEqualTo("backend");
+        assertThat(first.get(0).get("color").asString()).matches("#[0-9A-F]{6}");
+        create(graph, Map.of("title", "Two", "tags", List.of("backend")));
+        assertThat(body(perform(user, get(url))).get("items")).isEqualTo(first);
+        assertError(perform(user(), get(url)), 404, "PROJECT_NOT_FOUND");
+        var other = graph(user);
+        assertThat(body(perform(user, get("/api/projects/" + other.project() + "/tags"))).get("items").isEmpty()).isTrue();
+    }
+
+    @Test
+    void patchesSelectedFieldsAndClearsNullableValues() throws Exception {
+        var graph = graph(user);
+        var task = create(graph, Map.of("title", "One", "description", "Details", "tags", List.of("api"),
+                "assigneeIds", List.of(user), "dueDate", "2026-01-01T10:00:00Z"));
+        var url = path(graph) + "/" + task.get("id").asString();
+        var response = perform(user, patch(url).contentType("application/json").content("""
+                {"title":" Two ","priority":"HIGH","description":null,"assigneeIds":null,"dueDate":null}
+                """));
+        assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(200);
+        var saved = body(response);
+        assertThat(saved.get("title").asString()).isEqualTo("Two");
+        assertThat(saved.get("priority").asString()).isEqualTo("HIGH");
+        assertThat(saved.get("description").isNull()).isTrue();
+        assertThat(saved.get("dueDate").isNull()).isTrue();
+        assertThat(saved.get("assignees").isEmpty()).isTrue();
+        assertThat(saved.get("tags")).isEqualTo(task.get("tags"));
+        assertThat(saved.get("updatedAt")).isNotEqualTo(task.get("updatedAt"));
+        assertThat(body(perform(user, get(url)))).isEqualTo(saved);
+        assertError(update(url, Map.of("title", "Old", "expectedUpdatedAt", task.get("updatedAt"))), 409, "CONFLICT_STATE");
+        assertError(update(url, Map.of("assigneeIds", List.of(user()))), 422, "ASSIGNEE_NOT_IN_PROJECT");
+        assertError(update(url, Map.of("columnId", graph.progress())), 400, "INVALID_REQUEST");
+        assertThat(body(perform(user, get(url)))).isEqualTo(saved);
+        var deadline = "2027-01-03T10:00:00Z";
+        var changed = body(update(url, Map.of("description", " Revised ", "dueDate", deadline)));
+        assertThat(changed.get("description").asString()).isEqualTo("Revised");
+        assertThat(changed.get("dueDate").asString()).isEqualTo(deadline);
+        assertThat(body(perform(user, get(url)))).isEqualTo(changed);
+    }
+
+    private MockHttpServletResponse update(String url, Map<String, ?> input) throws Exception {
+        return perform(user, patch(url).contentType("application/json").content(json.writeValueAsString(input)));
+    }
+
+    @Test
+    void reordersBothWaysAndClosesGapsAfterMovingBetweenColumns() throws Exception {
+        var graph = graph(user);
+        var first = create(graph, Map.of("title", "A"));
+        var second = create(graph, Map.of("title", "B"));
+        var third = create(graph, Map.of("title", "C"));
+        var url = path(graph) + "/" + third.get("id").asString();
+        var outOfRange = update(url, Map.of("position", 3));
+        assertError(outOfRange, 400, "VALIDATION_ERROR");
+        assertThat(body(outOfRange).get("fieldErrors").get(0).get("field").asString()).isEqualTo("position");
+        assertError(update(url, Map.of("position", -1)), 400, "VALIDATION_ERROR");
+        assertError(update(url, Map.of("position", 0.5)), 400, "INVALID_REQUEST");
+        var moved = update(url, Map.of("position", 0, "title", "New"));
+        assertThat(moved.getStatus()).as(moved.getContentAsString()).isEqualTo(200);
+        assertThat(body(moved).get("position").asInt()).isZero();
+        assertThat(orderedTitles(graph)).containsExactly("New", "A", "B");
+        assertThat(row(first).get("position")).isEqualTo(1);
+        assertThat(row(second).get("position")).isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM activity_events WHERE project_id = ? AND event_type = 'TASK_UPDATED'
+                """, Long.class, UUID.fromString(graph.project()))).isEqualTo(3);
+        assertError(update(path(graph) + "/" + first.get("id").asString(),
+                Map.of("title", "Stale", "expectedUpdatedAt", first.get("updatedAt"))), 409, "CONFLICT_STATE");
+        assertThat(update(url, Map.of("position", 2)).getStatus()).isEqualTo(200);
+        assertThat(orderedTitles(graph)).containsExactly("A", "B", "New");
+        assertThat(move(user, graph, second, graph.start(), graph.progress()).getStatus()).isEqualTo(200);
+        assertThat(orderedTitles(graph)).containsExactly("A", "New");
+        assertThat(row(third).get("position")).isEqualTo(1);
+    }
+
+    private List<String> orderedTitles(Graph graph) {
+        return jdbc.queryForList("SELECT title FROM tasks WHERE column_id = ? ORDER BY position",
+                String.class, UUID.fromString(graph.start()));
+    }
+
+    @Test
+    void twoEditorsCannotCommitTheSameVersion() throws Exception {
+        var graph = graph(user);
+        var other = user();
+        jdbc.update("""
+                INSERT INTO project_members (project_id, user_id, role_id)
+                SELECT project_id, ?, role_id FROM project_members WHERE project_id = ? AND user_id = ?
+                """, other, UUID.fromString(graph.project()), user);
+        var task = create(graph, Map.of("title", "Original"));
+        var url = path(graph) + "/" + task.get("id").asString();
+        var version = task.get("updatedAt").asString();
+        var responses = race(List.of(
+                () -> update(url, Map.of("title", "First", "expectedUpdatedAt", version)),
+                () -> perform(other, patch(url).contentType("application/json").content(
+                        json.writeValueAsString(Map.of("title", "Second", "expectedUpdatedAt", version))))));
+        assertThat(responses).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(200, 409);
+        int winner = responses.get(0).getStatus() == 200 ? 0 : 1;
+        assertError(responses.get(1 - winner), 409, "CONFLICT_STATE");
+        assertThat(body(perform(user, get(url)))).isEqualTo(body(responses.get(winner)));
+        assertThat(jdbc.queryForList("""
+                SELECT actor_id FROM activity_events WHERE task_id = ? AND event_type = 'TASK_UPDATED'
+                """, UUID.class, UUID.fromString(task.get("id").asString()))).containsExactly(winner == 0 ? user : other);
+    }
+
+    @Test
+    void rejectsForeignTasksAndDuplicateTagsWithoutChangingTheCatalog() throws Exception {
+        var graph = graph(user);
+        var other = graph(user);
+        var task = create(graph, Map.of("title", "Original"));
+        var suffix = "/" + task.get("id").asString();
+        assertError(update(path(other) + suffix, Map.of("title", "Foreign")), 404, "TASK_NOT_FOUND");
+        assertError(update(path(graph) + suffix, Map.of("tags", List.of(Map.of("projectId", other.project(),
+                "name", "api")))), 400, "INVALID_REQUEST");
+        assertError(update(path(graph) + suffix, Map.of("tags", List.of("api", " api "))), 400, "VALIDATION_ERROR");
+        assertThat(body(perform(user, get(path(graph) + suffix)))).isEqualTo(task);
+        assertThat(body(perform(user, get("/api/projects/" + graph.project() + "/tags"))).get("items").isEmpty()).isTrue();
     }
 
     private long moveEventCount(JsonNode task) {

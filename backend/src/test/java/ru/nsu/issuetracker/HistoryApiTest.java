@@ -29,10 +29,12 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 @SpringBootTest(properties = {"spring.docker.compose.enabled=false", "issuetracker.local.enabled=false"})
@@ -138,7 +140,7 @@ class HistoryApiTest extends PostgresTestSupport {
         failHistory(afterInsert);
         var response = task(project, Map.of("title", "Failed", "assigneeIds", List.of(user), "tags", List.of("backend")));
         assertThat(response.getStatus()).isEqualTo(500);
-        for (var table : List.of("tasks", "task_assignees", "task_tags")) {
+        for (var table : List.of("tasks", "task_assignees", "task_tags", "project_tags")) {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table, Long.class)).as(table).isZero();
         }
         assertThat(count(project)).isEqualTo(1);
@@ -206,6 +208,47 @@ class HistoryApiTest extends PostgresTestSupport {
         assertThat(move(user, project, task, columns).getStatus()).isEqualTo(500);
         assertThat(jdbc.queryForMap("SELECT column_id, position, updated_at FROM tasks WHERE id = ?", task)).isEqualTo(before);
         assertThat(count(project)).isEqualTo(2);
+    }
+
+    @Test
+    void recordsOnlyChangedFieldsAndKeepsAssigneeSnapshots() throws Exception {
+        var project = project();
+        var original = body(task(project, Map.of("title", "Before")));
+        var id = UUID.fromString(original.get("id").asString());
+        var data = Map.of("title", "After", "tags", List.of(" api "), "assigneeIds", List.of(user), "priority", "NORMAL");
+        var response = perform(user, patch(path(project) + "/" + id).contentType("application/json")
+                .content(json.writeValueAsString(data)));
+        assertThat(response.getStatus()).isEqualTo(200);
+        var changes = json.readTree(jdbc.queryForObject("""
+                SELECT changes FROM activity_events WHERE event_type = 'TASK_UPDATED' AND task_id = ?
+                """, String.class, id));
+        assertThat(changes.size()).isEqualTo(3);
+        assertChange(changes, "title", "Before", "After");
+        assertChange(changes, "tags", List.of(), List.of("api"));
+        assertChange(changes, "assignees", List.of(), List.of(Map.of("id", user, "name", "Author")));
+    }
+
+    @Test
+    void failedUpdateHistoryRollsBackReorderingTagsAndDetails() throws Exception {
+        var project = project();
+        task(project, Map.of("title", "First"));
+        var last = body(task(project, Map.of("title", "Last")));
+        var before = jdbc.queryForList("SELECT * FROM tasks ORDER BY position");
+        var eventsBefore = count(project);
+        var lastId = UUID.fromString(last.get("id").asString());
+        HistoryRepository target = AopTestUtils.getUltimateTargetObject(events);
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            throw new IllegalStateException("History failed");
+        }).when(target).append(argThat(event -> lastId.equals(event.taskId())));
+        var response = perform(user, patch(path(project) + "/" + last.get("id").asString())
+                .contentType("application/json").content("""
+                        {"title":"Edited","position":0,"tags":["api"]}
+                        """));
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(jdbc.queryForList("SELECT * FROM tasks ORDER BY position")).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM project_tags", Long.class)).isZero();
+        assertThat(count(project)).isEqualTo(eventsBefore);
     }
 
     private List<Map<String, Object>> columns(UUID project) {
