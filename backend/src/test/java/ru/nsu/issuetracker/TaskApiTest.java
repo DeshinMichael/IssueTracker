@@ -417,6 +417,39 @@ class TaskApiTest extends PostgresTestSupport {
         return perform(user, patch(url).contentType("application/json").content(json.writeValueAsString(input)));
     }
 
+    @Test
+    void reordersBothWaysAndClosesGapsAfterMovingBetweenColumns() throws Exception {
+        var graph = graph(user);
+        var first = create(graph, Map.of("title", "A"));
+        var second = create(graph, Map.of("title", "B"));
+        var third = create(graph, Map.of("title", "C"));
+        var url = path(graph) + "/" + third.get("id").asString();
+        assertError(update(url, Map.of("position", 3)), 400, "VALIDATION_ERROR");
+        assertError(update(url, Map.of("position", -1)), 400, "VALIDATION_ERROR");
+        assertError(update(url, Map.of("position", 0.5)), 400, "VALIDATION_ERROR");
+        var moved = update(url, Map.of("position", 0, "title", "New"));
+        assertThat(moved.getStatus()).as(moved.getContentAsString()).isEqualTo(200);
+        assertThat(body(moved).get("position").asInt()).isZero();
+        assertThat(orderedTitles(graph)).containsExactly("New", "A", "B");
+        assertThat(row(first).get("position")).isEqualTo(1);
+        assertThat(row(second).get("position")).isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM activity_events WHERE project_id = ? AND event_type = 'TASK_UPDATED'
+                """, Long.class, UUID.fromString(graph.project()))).isEqualTo(3);
+        assertError(update(path(graph) + "/" + first.get("id").asString(),
+                Map.of("title", "Stale", "expectedUpdatedAt", first.get("updatedAt"))), 409, "CONFLICT_STATE");
+        assertThat(update(url, Map.of("position", 2)).getStatus()).isEqualTo(200);
+        assertThat(orderedTitles(graph)).containsExactly("A", "B", "New");
+        assertThat(move(user, graph, second, graph.start(), graph.progress()).getStatus()).isEqualTo(200);
+        assertThat(orderedTitles(graph)).containsExactly("A", "New");
+        assertThat(row(third).get("position")).isEqualTo(1);
+    }
+
+    private List<String> orderedTitles(Graph graph) {
+        return jdbc.queryForList("SELECT title FROM tasks WHERE column_id = ? ORDER BY position",
+                String.class, UUID.fromString(graph.start()));
+    }
+
     private long moveEventCount(JsonNode task) {
         return jdbc.queryForObject("SELECT count(*) FROM activity_events WHERE task_id = ? AND event_type = 'TASK_MOVED'",
                 Long.class, UUID.fromString(task.get("id").asString()));

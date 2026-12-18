@@ -9,7 +9,7 @@ import ru.nsu.issuetracker.task.management.exception.TaskException;
 import tools.jackson.databind.JsonNode;
 
 public record TaskPatch(JsonNode fields) {
-    private static final Set<String> EDIT_FIELDS = Set.of("title", "description", "priority", "assigneeIds", "dueDate");
+    private static final Set<String> EDIT_FIELDS = Set.of("title", "description", "priority", "assigneeIds", "dueDate", "position");
 
     public TaskPatch {
         if (!fields.isObject() || fields.isEmpty()
@@ -29,6 +29,17 @@ public record TaskPatch(JsonNode fields) {
 
     public boolean editsTags() {
         return fields.has("tags");
+    }
+
+    public int position(int current) {
+        var value = fields.get("position");
+        if (value == null) {
+            return current;
+        }
+        if (!value.isIntegralNumber() || !value.canConvertToInt() || value.asInt() < 0) {
+            throw new TaskException(400, "VALIDATION_ERROR");
+        }
+        return value.asInt();
     }
 
     public void checkVersion(Instant current) {

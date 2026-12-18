@@ -112,7 +112,9 @@ public class TaskService implements ColumnTasks {
         if (!members.areMembers(projectId, input.assigneeIds())) {
             throw new TaskException(422, "ASSIGNEE_NOT_IN_PROJECT");
         }
-        if (input.title().equals(before.title()) && Objects.equals(input.description(), before.description())
+        int position = patch.position(task.position());
+        if (position == task.position()
+                && input.title().equals(before.title()) && Objects.equals(input.description(), before.description())
                 && input.priority().equals(before.priority()) && Objects.equals(input.dueDate(), before.dueDate())
                 && input.tags().equals(before.tags())
                 && input.assigneeIds().equals(before.assignees().stream().map(person -> person.id()).toList())) {
@@ -120,6 +122,9 @@ public class TaskService implements ColumnTasks {
         }
         if (patch.editsTags()) {
             tags.addMissing(projectId, input.tags());
+        }
+        if (position != task.position()) {
+            reorder(task, position);
         }
         task.updateDetails(input.title(), input.description(), input.priority(), input.dueDate(),
                 input.assigneeIds(), input.tags(), nextUpdate(task));
@@ -130,10 +135,34 @@ public class TaskService implements ColumnTasks {
         changed(changes, "description", before.description(), after.description());
         changed(changes, "priority", before.priority(), after.priority());
         changed(changes, "assignees", before.assignees(), after.assignees());
+        changed(changes, "position", before.position(), after.position());
         changed(changes, "tags", before.tags(), after.tags());
         changed(changes, "dueDate", before.dueDate(), after.dueDate());
         history.record(EventType.TASK_UPDATED, projectId, taskId, task.title(), taskId, changes);
         return after;
+    }
+
+    private void reorder(Task task, int position) {
+        var column = tasks.findByProjectIdAndColumnIdOrderByPosition(task.projectId(), task.columnId());
+        if (position >= column.size()) {
+            throw new TaskException(400, "VALIDATION_ERROR");
+        }
+        tasks.deferPositionCheck();
+        column.remove(task);
+        column.add(position, task);
+        task.moveTo(task.columnId(), position, task.updatedAt());
+        renumber(column);
+    }
+
+    private void renumber(List<Task> column) {
+        for (int position = 0; position < column.size(); position++) {
+            var task = column.get(position);
+            if (task.position() != position) {
+                var change = history.change("position", task.position(), position);
+                task.moveTo(task.columnId(), position, nextUpdate(task));
+                history.record(EventType.TASK_UPDATED, task.projectId(), task.id(), task.title(), task.id(), List.of(change));
+            }
+        }
     }
 
     private Instant nextUpdate(Task task) {
@@ -165,6 +194,9 @@ public class TaskService implements ColumnTasks {
                 PermissionScope.transition(projectId, transition.id(), source.id()));
         move(projectId, task, source, target, tasks.nextPosition(target.id()));
         tasks.flush();
+        tasks.deferPositionCheck();
+        renumber(tasks.findByProjectIdAndColumnIdOrderByPosition(projectId, source.id()));
+        tasks.flush();
         return read.details(task);
     }
 
@@ -185,7 +217,7 @@ public class TaskService implements ColumnTasks {
     }
 
     private void move(UUID projectId, Task task, WorkflowColumn source, WorkflowColumn target, int position) {
-        task.moveTo(target.id(), position, Instant.now().truncatedTo(ChronoUnit.MICROS));
+        task.moveTo(target.id(), position, nextUpdate(task));
         history.record(EventType.TASK_MOVED, projectId, task.id(), task.title(), task.id(), List.of(
                 history.change("column", Map.of("id", source.id(), "name", source.name()),
                         Map.of("id", target.id(), "name", target.name()))));
