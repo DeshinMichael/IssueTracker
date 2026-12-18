@@ -450,6 +450,42 @@ class TaskApiTest extends PostgresTestSupport {
                 String.class, UUID.fromString(graph.start()));
     }
 
+    @Test
+    void twoEditorsCannotCommitTheSameVersion() throws Exception {
+        var graph = graph(user);
+        var other = user();
+        jdbc.update("""
+                INSERT INTO project_members (project_id, user_id, role_id)
+                SELECT project_id, ?, role_id FROM project_members WHERE project_id = ? AND user_id = ?
+                """, other, UUID.fromString(graph.project()), user);
+        var task = create(graph, Map.of("title", "Original"));
+        var url = path(graph) + "/" + task.get("id").asString();
+        var version = task.get("updatedAt").asString();
+        var responses = race(List.of(
+                () -> update(url, Map.of("title", "First", "expectedUpdatedAt", version)),
+                () -> perform(other, patch(url).contentType("application/json").content(
+                        json.writeValueAsString(Map.of("title", "Second", "expectedUpdatedAt", version))))));
+        assertThat(responses).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(200, 409);
+        int winner = responses.get(0).getStatus() == 200 ? 0 : 1;
+        assertError(responses.get(1 - winner), 409, "CONFLICT_STATE");
+        assertThat(body(perform(user, get(url)))).isEqualTo(body(responses.get(winner)));
+        assertThat(jdbc.queryForList("""
+                SELECT actor_id FROM activity_events WHERE task_id = ? AND event_type = 'TASK_UPDATED'
+                """, UUID.class, UUID.fromString(task.get("id").asString()))).containsExactly(winner == 0 ? user : other);
+    }
+
+    @Test
+    void rejectsForeignTasksAndDuplicateTagsWithoutChangingTheCatalog() throws Exception {
+        var graph = graph(user);
+        var other = graph(user);
+        var task = create(graph, Map.of("title", "Original"));
+        var suffix = "/" + task.get("id").asString();
+        assertError(update(path(other) + suffix, Map.of("title", "Foreign")), 404, "TASK_NOT_FOUND");
+        assertError(update(path(graph) + suffix, Map.of("tags", List.of("api", " api "))), 400, "VALIDATION_ERROR");
+        assertThat(body(perform(user, get(path(graph) + suffix)))).isEqualTo(task);
+        assertThat(body(perform(user, get("/api/projects/" + graph.project() + "/tags"))).get("items").isEmpty()).isTrue();
+    }
+
     private long moveEventCount(JsonNode task) {
         return jdbc.queryForObject("SELECT count(*) FROM activity_events WHERE task_id = ? AND event_type = 'TASK_MOVED'",
                 Long.class, UUID.fromString(task.get("id").asString()));
