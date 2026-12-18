@@ -2,6 +2,7 @@ package ru.nsu.issuetracker.task.comment.service;
 
 import java.util.List;
 import java.util.UUID;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,6 +11,7 @@ import ru.nsu.issuetracker.history.model.EventType;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
+import ru.nsu.issuetracker.project.api.ProjectContext;
 import ru.nsu.issuetracker.project.api.ScopeKind;
 import ru.nsu.issuetracker.security.api.CurrentActor;
 import ru.nsu.issuetracker.task.comment.dto.CommentRequest;
@@ -52,10 +54,44 @@ public class CommentService {
         return comment;
     }
 
-    private void lockForComment(UUID projectId, UUID taskId) {
+    @Transactional
+    public Comment update(UUID projectId, UUID taskId, UUID commentId, CommentRequest input) {
+        lockForComment(projectId, taskId);
+        var before = find(taskId, commentId);
+        requireAuthor(before);
+        var updated = comments.update(taskId, commentId, input.normalized());
+        history.record(EventType.COMMENT_UPDATED, projectId, commentId, updated.text(), taskId,
+                List.of(history.change("text", before.text(), updated.text())));
+        return updated;
+    }
+
+    @Transactional
+    public void delete(UUID projectId, UUID taskId, UUID commentId) {
+        var context = lockForComment(projectId, taskId);
+        var comment = find(taskId, commentId);
+        if (!context.hasAllPermissions()) {
+            requireAuthor(comment);
+        }
+        comments.delete(taskId, commentId);
+        history.record(EventType.COMMENT_DELETED, projectId, commentId, comment.text(), taskId,
+                List.of(history.change("text", comment.text(), null)));
+    }
+
+    private Comment find(UUID taskId, UUID commentId) {
+        return comments.find(taskId, commentId)
+                .orElseThrow(() -> new TaskException(404, "COMMENT_NOT_FOUND"));
+    }
+
+    private void requireAuthor(Comment comment) {
+        if (!actor.id().equals(comment.author().id())) {
+            throw new AccessDeniedException("Only the comment author can perform this action");
+        }
+    }
+
+    private ProjectContext lockForComment(UUID projectId, UUID taskId) {
         access.lockForChange(projectId, ProjectAction.VIEW_TASK, PermissionScope.task(projectId, taskId));
         var task = task(projectId, taskId);
-        access.require(projectId, ProjectAction.COMMENT_TASK,
+        return access.require(projectId, ProjectAction.COMMENT_TASK,
                 new PermissionScope(projectId, ScopeKind.TASK, taskId, task.columnId()));
     }
 

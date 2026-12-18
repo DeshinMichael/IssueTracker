@@ -3,7 +3,9 @@ package ru.nsu.issuetracker.task.comment.controller;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,6 +32,19 @@ public class CommentController {
     @ResponseStatus(HttpStatus.CREATED)
     public Comment add(@PathVariable String projectId, @PathVariable String taskId, @RequestBody CommentRequest input) {
         return comments.add(TaskRequestIds.parse(projectId), TaskRequestIds.parse(taskId), input);
+    }
+
+    @PatchMapping("/{commentId}")
+    public Comment update(@PathVariable String projectId, @PathVariable String taskId,
+            @PathVariable String commentId, @RequestBody CommentRequest input) {
+        return comments.update(TaskRequestIds.parse(projectId), TaskRequestIds.parse(taskId),
+                TaskRequestIds.parse(commentId), input);
+    }
+
+    @DeleteMapping("/{commentId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable String projectId, @PathVariable String taskId, @PathVariable String commentId) {
+        comments.delete(TaskRequestIds.parse(projectId), TaskRequestIds.parse(taskId), TaskRequestIds.parse(commentId));
     }
 
     @GetMapping

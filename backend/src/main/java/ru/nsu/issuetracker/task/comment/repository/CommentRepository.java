@@ -45,4 +45,16 @@ public class CommentRepository {
                 UUID.class, taskId, authorId, text);
         return find(taskId, id).orElseThrow();
     }
+
+    public Comment update(UUID taskId, UUID id, String text) {
+        jdbc.update("""
+                UPDATE task_comments SET text = ?, is_edited = true, updated_at = statement_timestamp()
+                WHERE task_id = ? AND id = ?
+                """, text, taskId, id);
+        return find(taskId, id).orElseThrow();
+    }
+
+    public void delete(UUID taskId, UUID id) {
+        jdbc.update("DELETE FROM task_comments WHERE task_id = ? AND id = ?", taskId, id);
+    }
 }

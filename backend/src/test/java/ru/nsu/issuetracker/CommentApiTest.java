@@ -23,7 +23,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 @SpringBootTest(properties = {"spring.docker.compose.enabled=false", "issuetracker.local.enabled=false"})
@@ -103,6 +105,39 @@ class CommentApiTest extends PostgresTestSupport {
         assertThat(request(owner, get(url), 200).get("total").asInt()).isZero();
     }
 
+    @Test
+    void updatesAndDeletesWithHistorySnapshots() throws Exception {
+        var initial = request(owner, add("first"), 201);
+        var id = UUID.fromString(initial.get("id").asString());
+        var path = url + "/" + id;
+        var updated = request(owner, edit(path), 200);
+        assertThat(updated.get("isEdited").asBoolean()).isTrue();
+        assertThat(updated.get("text").asString()).isEqualTo("second");
+        assertThat(updated.get("createdAt")).isEqualTo(initial.get("createdAt"));
+        assertThat(updated.get("updatedAt")).isNotEqualTo(initial.get("updatedAt"));
+        assertThat(request(owner, get(url), 200).at("/items/0")).isEqualTo(updated);
+        request(owner, delete(path), 204);
+        assertThat(request(owner, get(url), 200).get("total").asInt()).isZero();
+        error(owner, delete(path), 404, "COMMENT_NOT_FOUND");
+        assertThat(jdbc.queryForList("""
+                SELECT event_type || ':' || object_name FROM activity_events WHERE task_id = ? AND object_id = ?
+                """, String.class, task, id)).containsExactlyInAnyOrder(
+                "COMMENT_ADDED:first", "COMMENT_UPDATED:second", "COMMENT_DELETED:second");
+    }
+
+    @Test
+    void cannotModifyACommentThroughAnotherTask() throws Exception {
+        var item = request(owner, add("first"), 201);
+        var path = url.replace(task.toString(), createTask().toString()) + "/" + item.get("id").asString();
+        error(owner, edit(path), 404, "COMMENT_NOT_FOUND");
+        error(owner, delete(path), 404, "COMMENT_NOT_FOUND");
+        assertThat(request(owner, get(url), 200).at("/items/0")).isEqualTo(item);
+    }
+
+    private MockHttpServletRequestBuilder edit(String path) {
+        return patch(path).contentType("application/json").content("{\"text\":\" second \"}");
+    }
+
     private MockHttpServletRequestBuilder add(String text) {
         return post(url).contentType("application/json").content(json.writeValueAsString(Map.of("text", text)));
     }
@@ -130,7 +165,7 @@ class CommentApiTest extends PostgresTestSupport {
         var response = mvc.perform(request.with(authentication(auth)).with(csrf().asHeader())).andReturn().getResponse();
         var body = response.getContentAsString(StandardCharsets.UTF_8);
         assertThat(response.getStatus()).as(body).isEqualTo(status);
-        return json.readTree(body);
+        return body.isEmpty() ? json.nullNode() : json.readTree(body);
     }
 
     private void error(UUID actor, MockHttpServletRequestBuilder request, int status, String code) throws Exception {
