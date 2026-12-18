@@ -68,6 +68,17 @@ public class PermissionRuleRepository {
         });
     }
 
+    public void removeMemberRestrictions(UUID projectId, UUID userId) {
+        jdbc.update("""
+                DELETE FROM permission_rules p USING roles r
+                WHERE p.role_id = r.id AND r.project_id = ? AND p.user_restrictions = ARRAY[?]::uuid[]
+                """, projectId, userId);
+        jdbc.update("""
+                UPDATE permission_rules p SET user_restrictions = array_remove(p.user_restrictions, ?)
+                FROM roles r WHERE p.role_id = r.id AND r.project_id = ? AND ? = ANY(p.user_restrictions)
+                """, userId, projectId, userId);
+    }
+
     public void removeScope(PermissionScope scope) {
         jdbc.update("""
                 DELETE FROM permission_rules p USING roles r

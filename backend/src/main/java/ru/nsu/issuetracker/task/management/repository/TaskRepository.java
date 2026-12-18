@@ -17,6 +17,13 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
 
     boolean existsByProjectIdAndColumnId(UUID projectId, UUID columnId);
 
+    @Query("""
+            select t from Task t join fetch t.assignees
+            where t.projectId = :projectId and exists
+            (select 1 from Task assigned join assigned.assignees a where assigned.id = t.id and a.userId = :userId)
+            """)
+    List<Task> assignedTo(UUID projectId, UUID userId);
+
     List<Task> findByProjectIdAndColumnIdOrderByPosition(UUID projectId, UUID columnId);
 
     Optional<Task> findByIdAndProjectId(UUID id, UUID projectId);

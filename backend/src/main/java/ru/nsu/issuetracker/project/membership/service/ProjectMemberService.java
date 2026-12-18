@@ -21,6 +21,8 @@ import ru.nsu.issuetracker.project.membership.dto.MemberDetails;
 import ru.nsu.issuetracker.project.membership.repository.ProjectMemberRepository;
 import ru.nsu.issuetracker.project.role.entity.ProjectRole;
 import ru.nsu.issuetracker.project.role.repository.ProjectRoleRepository;
+import ru.nsu.issuetracker.security.api.CurrentActor;
+import ru.nsu.issuetracker.task.management.service.TaskAssignmentService;
 import ru.nsu.issuetracker.web.ApiError;
 
 @Service
@@ -29,11 +31,15 @@ public class ProjectMemberService implements ProjectMembers {
     private final ProjectAccess access;
     private final ProjectRoleRepository roles;
     private final HistoryWriter history;
-
+    private final CurrentActor actor;
+    private final TaskAssignmentService assignments;
     private final PermissionService permissions;
 
     public ProjectMemberService(ProjectMemberRepository members, ProjectAccess access,
-            ProjectRoleRepository roles, HistoryWriter history, PermissionService permissions) {
+            ProjectRoleRepository roles, HistoryWriter history, PermissionService permissions,
+            CurrentActor actor, TaskAssignmentService assignments) {
+        this.actor = actor;
+        this.assignments = assignments;
         this.permissions = permissions;
         this.roles = roles;
         this.history = history;
@@ -58,6 +64,29 @@ public class ProjectMemberService implements ProjectMembers {
         return assignMembers(context, role, Set.of(userId)).getFirst();
     }
 
+    @Transactional
+    public void remove(UUID projectId, UUID userId) {
+        var action = userId.equals(actor.id()) ? ProjectAction.VIEW_MEMBERS : ProjectAction.REMOVE_MEMBER;
+        access.lockForChange(projectId, action, PermissionScope.project(projectId));
+        var row = members.findMembers(projectId, Set.of(userId)).stream().findFirst()
+                .orElseThrow(() -> new ProjectRoleException(404, "MEMBER_NOT_FOUND", "Участник не найден"));
+        if (row.role().hasAllPermissions()) {
+            requireRemainingAdmin(projectId, 1);
+        }
+        assignments.unassignMember(projectId, userId);
+        permissions.removeMemberRestrictions(projectId, userId);
+        members.delete(row.member());
+        history.record(EventType.MEMBER_REMOVED, projectId, userId, row.name(), null,
+                List.of(history.change("roleId", row.role().id(), null),
+                        history.change("roleName", row.role().name(), null)));
+    }
+
+    private void requireRemainingAdmin(UUID projectId, long removed) {
+        if (removed >= members.countAdmins(projectId)) {
+            throw new ProjectRoleException(409, "LAST_PROJECT_ADMIN", "В проекте должен остаться администратор");
+        }
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void assignInitialRoles(ProjectRole role, List<UUID> userIds) {
         var context = access.require(role.projectId(), ProjectAction.MANAGE_PROJECT_PERMISSIONS, PermissionScope.project(role.projectId()));
@@ -72,8 +101,8 @@ public class ProjectMemberService implements ProjectMembers {
         }
         long demotions = rows.stream().filter(row -> row.role().hasAllPermissions()).count();
         permissions.requireAssignment(context, role, demotions > 0);
-        if (!role.hasAllPermissions() && demotions > 0 && demotions >= members.countAdmins(projectId)) {
-            throw new ProjectRoleException(409, "LAST_PROJECT_ADMIN", "В проекте должен остаться администратор");
+        if (!role.hasAllPermissions() && demotions > 0) {
+            requireRemainingAdmin(projectId, demotions);
         }
         for (var row : rows) {
             if (!row.role().id().equals(role.id())) {

@@ -147,7 +147,7 @@ public class TaskService implements ColumnTasks {
             reorder(task, position);
         }
         task.updateDetails(input.title(), input.description(), input.priority(), input.dueDate(),
-                input.assigneeIds(), input.tags(), nextUpdate(task));
+                input.assigneeIds(), input.tags(), task.nextUpdate());
         tasks.flush();
         var after = read.details(task);
         var changes = new ArrayList<FieldChange>();
@@ -179,15 +179,10 @@ public class TaskService implements ColumnTasks {
             var task = column.get(position);
             if (task.position() != position) {
                 var change = history.change("position", task.position(), position);
-                task.moveTo(task.columnId(), position, nextUpdate(task));
+                task.moveTo(task.columnId(), position, task.nextUpdate());
                 history.record(EventType.TASK_UPDATED, task.projectId(), task.id(), task.title(), task.id(), List.of(change));
             }
         }
-    }
-
-    private Instant nextUpdate(Task task) {
-        var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        return now.isAfter(task.updatedAt()) ? now : task.updatedAt().plus(1, ChronoUnit.MICROS);
     }
 
     private void changed(List<FieldChange> changes, String field, Object before, Object after) {
@@ -237,7 +232,7 @@ public class TaskService implements ColumnTasks {
     }
 
     private void move(UUID projectId, Task task, WorkflowColumn source, WorkflowColumn target, int position) {
-        task.moveTo(target.id(), position, nextUpdate(task));
+        task.moveTo(target.id(), position, task.nextUpdate());
         history.record(EventType.TASK_MOVED, projectId, task.id(), task.title(), task.id(), List.of(
                 history.change("column", Map.of("id", source.id(), "name", source.name()),
                         Map.of("id", target.id(), "name", target.name()))));

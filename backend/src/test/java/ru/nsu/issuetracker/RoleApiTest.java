@@ -29,6 +29,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -372,6 +373,45 @@ class RoleApiTest extends PostgresTestSupport {
         assertThat(saved.get("tags").get(0).asString()).isEqualTo("api");
     }
 
+    @Test
+    void removesMemberFromTasksAndRestrictionsOnlyInThisProject() throws Exception {
+        var other = createProject(member).get("id").asString();
+        var task = request(admin, post(path + "/tasks").contentType("application/json")
+                .content(json.writeValueAsString(Map.of("title", "Fix", "assigneeIds", List.of(member, admin)))), 201);
+        var id = UUID.fromString(task.get("id").asString());
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'EDIT_TASK', 'TASK', ?, ARRAY[?])", memberRole, id, member);
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'ADD_TAG', 'TASK', ?, ARRAY[?, ?])", memberRole, id, member, admin);
+        request(admin, delete(path + "/members/" + member), 204);
+        assertThat(request(member, get(path + "/board"), 404).get("code").asString()).isEqualTo("PROJECT_NOT_FOUND");
+        request(member, get("/api/projects/" + other + "/board"), 200);
+        var updated = request(admin, get(path + "/tasks/" + id), 200);
+        assertThat(updated.get("assignees").size()).isOne();
+        assertThat(updated.get("assignees").get(0).get("id").asString()).isEqualTo(admin.toString());
+        assertThat(updated.get("updatedAt")).isNotEqualTo(task.get("updatedAt"));
+        assertThat(jdbc.queryForList("SELECT action FROM permission_rules WHERE role_id = ?", String.class, memberRole))
+                .containsExactly("ADD_TAG");
+        assertThat(jdbc.queryForObject("SELECT user_restrictions = ARRAY[?] FROM permission_rules WHERE role_id = ?",
+                Boolean.class, admin, memberRole)).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT changes->0->'beforeValue'->0->>'id' FROM activity_events
+                WHERE task_id = ? AND event_type = 'TASK_UPDATED'
+                """, String.class, id)).isEqualTo(member.toString());
+        assertThat(jdbc.queryForObject("""
+                SELECT object_name FROM activity_events WHERE project_id = ? AND object_id = ? AND event_type = 'MEMBER_REMOVED'
+                """, String.class, project, member)).isEqualTo("User");
+        request(admin, delete(path + "/members/" + member), 404);
+    }
+
+    @Test
+    void allowsLeavingWithoutRemovalRightsButProtectsLastAdmin() throws Exception {
+        var removeAdmin = path + "/members/" + admin;
+        request(member, delete(removeAdmin), 403);
+        assertThat(request(admin, delete(removeAdmin), 409).get("code").asString()).isEqualTo("LAST_PROJECT_ADMIN");
+        request(member, delete(path + "/members/" + member), 204);
+        request(admin, delete(removeAdmin), 409);
+        assertThat(roleOf(admin)).isEqualTo(adminRole);
+    }
+
     private Map<String, ?> rule(String action, String scope, Object id) {
         return Map.of("action", action, "scopeType", scope, "scopeId", id);
     }
@@ -437,6 +477,6 @@ class RoleApiTest extends PostgresTestSupport {
         var response = mvc.perform(request.with(authentication(auth)).with(csrf().asHeader())).andReturn().getResponse();
         var body = response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         assertThat(response.getStatus()).as(body).isEqualTo(status);
-        return json.readTree(body);
+        return body.isEmpty() ? json.nullNode() : json.readTree(body);
     }
 }

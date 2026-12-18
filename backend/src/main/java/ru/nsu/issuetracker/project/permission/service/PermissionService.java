@@ -181,6 +181,10 @@ public class PermissionService implements WorkflowPermissions {
         changes.forEach(rules::replace);
     }
 
+    public void removeMemberRestrictions(UUID projectId, UUID userId) {
+        rules.removeMemberRestrictions(projectId, userId);
+    }
+
     @Override
     public void removeScope(PermissionScope scope) {
         rules.removeScope(scope);
