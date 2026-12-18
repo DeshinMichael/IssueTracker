@@ -69,6 +69,19 @@ class CommentApiTest extends PostgresTestSupport {
         assertThat(end.get("total").asInt()).isEqualTo(3);
     }
 
+    @Test
+    void defaultsToFiftyCommentsFromTheBeginning() throws Exception {
+        jdbc.update("""
+                INSERT INTO task_comments (task_id, author_id, text, created_at)
+                SELECT ?, ?, n::text, now() + n * interval '1 second' FROM generate_series(1, 51) AS n
+                """, task, owner);
+        var page = request(owner, get(url), 200);
+        assertThat(page.get("total").asInt()).isEqualTo(51);
+        assertThat(page.get("items").size()).isEqualTo(50);
+        assertThat(page.at("/items/0/text").asString()).isEqualTo("1");
+        assertThat(page.at("/items/49/text").asString()).isEqualTo("50");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"limit=0", "limit=101", "offset=-1", "offset=x", "limit=1&limit=2", "unknown=1"})
     void rejectsInvalidPagination(String query) throws Exception {
@@ -132,6 +145,120 @@ class CommentApiTest extends PostgresTestSupport {
         error(owner, edit(path), 404, "COMMENT_NOT_FOUND");
         error(owner, delete(path), 404, "COMMENT_NOT_FOUND");
         assertThat(request(owner, get(url), 200).at("/items/0")).isEqualTo(item);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PROJECT", "COLUMN", "TASK"})
+    void checksScopeAndUserRestrictionsOnEveryWrite(String scope) throws Exception {
+        var member = member();
+        var other = member();
+        var scopeId = switch (scope) {
+            case "PROJECT" -> project;
+            case "COLUMN" -> jdbc.queryForObject("SELECT column_id FROM tasks WHERE id = ?", UUID.class, task);
+            default -> task;
+        };
+        request(member, get(url), 200);
+        error(member, add("denied"), 403, "FORBIDDEN");
+        grant(scope, scopeId, member);
+        error(other, add("denied"), 403, "FORBIDDEN");
+        var item = request(member, add("first"), 201);
+        var path = url + "/" + item.get("id").asString();
+        request(member, edit(path), 200);
+        jdbc.update("DELETE FROM permission_rules WHERE role_id IN (SELECT id FROM roles WHERE project_id = ?)", project);
+        error(member, edit(path), 403, "FORBIDDEN");
+        error(member, delete(path), 403, "FORBIDDEN");
+        assertThat(request(other, get(url), 200).at("/items/0/text").asString()).isEqualTo("second");
+        assertThat(events()).isEqualTo(2);
+        grant(scope, scopeId, member);
+        request(member, delete(path), 204);
+    }
+
+    @Test
+    void adminCanDeleteButCannotEditAnotherAuthorsComment() throws Exception {
+        var member = member();
+        var other = member();
+        grant("PROJECT", project, member, other);
+        var item = request(member, add("original"), 201);
+        var path = url + "/" + item.get("id").asString();
+        error(other, edit(path), 403, "FORBIDDEN");
+        error(other, delete(path), 403, "FORBIDDEN");
+        error(owner, edit(path), 403, "FORBIDDEN");
+        assertThat(events()).isOne();
+        request(owner, delete(path), 204);
+        assertThat(jdbc.queryForObject("""
+                SELECT actor_id FROM activity_events WHERE task_id = ? AND event_type = 'COMMENT_DELETED'
+                """, UUID.class, task)).isEqualTo(owner);
+    }
+
+    @Test
+    void refusesGrantsForOtherTasksAndColumns() throws Exception {
+        var member = member();
+        grant("TASK", createTask(), member);
+        grant("COLUMN", jdbc.queryForObject("""
+                SELECT c.id FROM workflow_columns c JOIN tasks t ON t.workflow_id = c.workflow_id
+                WHERE t.id = ? AND c.id <> t.column_id LIMIT 1
+                """, UUID.class, task), member);
+        error(member, add("denied"), 403, "FORBIDDEN");
+        assertThat(events()).isZero();
+    }
+
+    @Test
+    void rollsBackEachWriteWhenHistoryFails() throws Exception {
+        var original = request(owner, add("first"), 201);
+        var path = url + "/" + original.get("id").asString();
+        jdbc.execute("""
+                ALTER TABLE activity_events ADD CONSTRAINT reject_comment_history
+                CHECK (event_type NOT LIKE 'COMMENT_%') NOT VALID
+                """);
+        try {
+            error(owner, add("another"), 500, "INTERNAL_ERROR");
+            error(owner, edit(path), 500, "INTERNAL_ERROR");
+            error(owner, delete(path), 500, "INTERNAL_ERROR");
+        } finally {
+            jdbc.execute("ALTER TABLE activity_events DROP CONSTRAINT reject_comment_history");
+        }
+        var page = request(owner, get(url), 200);
+        assertThat(page.get("total").asInt()).isOne();
+        assertThat(page.at("/items/0")).isEqualTo(original);
+        assertThat(events()).isOne();
+    }
+
+    @Test
+    void rejectsWritesAcrossProjectsWithoutChangingEitherHistory() throws Exception {
+        var item = request(owner, add("first"), 201);
+        var other = createProject();
+        var foreign = url.replace(project.toString(), other.toString());
+        var path = foreign + "/" + item.get("id").asString();
+        error(owner, post(foreign).contentType("application/json").content("{\"text\":\"test\"}"),
+                404, "TASK_NOT_FOUND");
+        error(owner, edit(path), 404, "TASK_NOT_FOUND");
+        error(owner, delete(path), 404, "TASK_NOT_FOUND");
+        assertThat(request(owner, get(url), 200).at("/items/0")).isEqualTo(item);
+        assertThat(events()).isOne();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_events WHERE project_id = ? AND task_id IS NOT NULL",
+                Integer.class, other)).isZero();
+    }
+
+    private UUID member() {
+        var id = user();
+        jdbc.update("""
+                INSERT INTO project_members (project_id, user_id, role_id)
+                SELECT project_id, ?, id FROM roles WHERE project_id = ? AND NOT has_all_permissions
+                """, id, project);
+        return id;
+    }
+
+    private void grant(String scope, UUID scopeId, UUID... users) {
+        jdbc.update("""
+                INSERT INTO permission_rules (role_id, action, scope_type, scope_id, user_restrictions)
+                SELECT id, 'COMMENT_TASK', ?, ?, ? FROM roles WHERE project_id = ? AND NOT has_all_permissions
+                """, scope, scopeId, users, project);
+    }
+
+    private int events() {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM activity_events WHERE task_id = ? AND event_type LIKE 'COMMENT_%'
+                """, Integer.class, task);
     }
 
     private MockHttpServletRequestBuilder edit(String path) {
