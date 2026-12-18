@@ -16,6 +16,7 @@ public class TaskException extends RuntimeException {
         super(switch (code) {
             case "VALIDATION_ERROR" -> "Проверьте поля формы";
             case "TASK_NOT_FOUND" -> "Задача не найдена";
+            case "COMMENT_NOT_FOUND" -> "Комментарий не найден";
             case "COLUMN_NOT_FOUND" -> "Колонка не найдена";
             case "ASSIGNEE_NOT_IN_PROJECT" -> "Исполнитель не участвует в проекте";
             case "CONFLICT_STATE" -> "Задача уже изменена, обновите доску";
