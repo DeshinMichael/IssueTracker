@@ -371,6 +371,22 @@ class TaskApiTest extends PostgresTestSupport {
         assertThat(moveEventCount(task)).isZero();
     }
 
+    @Test
+    void catalogReusesColorsAndSeparatesProjects() throws Exception {
+        var graph = graph(user);
+        var url = "/api/projects/" + graph.project() + "/tags";
+        create(graph, Map.of("title", "One", "tags", List.of(" backend ")));
+        var first = body(perform(user, get(url))).get("items");
+        assertThat(first.size()).isOne();
+        assertThat(first.get(0).get("name").asString()).isEqualTo("backend");
+        assertThat(first.get(0).get("color").asString()).matches("#[0-9A-F]{6}");
+        create(graph, Map.of("title", "Two", "tags", List.of("backend")));
+        assertThat(body(perform(user, get(url))).get("items")).isEqualTo(first);
+        assertError(perform(user(), get(url)), 404, "PROJECT_NOT_FOUND");
+        var other = graph(user);
+        assertThat(body(perform(user, get("/api/projects/" + other.project() + "/tags"))).get("items").isEmpty()).isTrue();
+    }
+
     private long moveEventCount(JsonNode task) {
         return jdbc.queryForObject("SELECT count(*) FROM activity_events WHERE task_id = ? AND event_type = 'TASK_MOVED'",
                 Long.class, UUID.fromString(task.get("id").asString()));

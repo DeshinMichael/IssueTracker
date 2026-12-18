@@ -21,6 +21,7 @@ import ru.nsu.issuetracker.task.management.dto.TaskDetails;
 import ru.nsu.issuetracker.task.management.entity.Task;
 import ru.nsu.issuetracker.task.management.exception.TaskException;
 import ru.nsu.issuetracker.task.management.repository.TaskRepository;
+import ru.nsu.issuetracker.task.tag.service.TagService;
 import ru.nsu.issuetracker.workflow.api.ColumnTasks;
 import ru.nsu.issuetracker.workflow.api.WorkflowQueries;
 import ru.nsu.issuetracker.workflow.entity.WorkflowColumn;
@@ -34,10 +35,13 @@ public class TaskService implements ColumnTasks {
     private final CurrentActor currentUser;
     private final TaskReadService read;
     private final HistoryWriter history;
+    private final TagService tags;
 
     public TaskService(TaskRepository tasks, ProjectAccess access, WorkflowQueries workflows,
-            ProjectMembers members, CurrentActor currentUser, TaskReadService read, HistoryWriter history) {
+            ProjectMembers members, CurrentActor currentUser, TaskReadService read, HistoryWriter history,
+            TagService tags) {
         this.tasks = tasks;
+        this.tags = tags;
         this.access = access;
         this.workflows = workflows;
         this.members = members;
@@ -54,6 +58,9 @@ public class TaskService implements ColumnTasks {
         var input = request.normalized();
         if (!members.areMembers(projectId, input.assigneeIds())) {
             throw new TaskException(422, "ASSIGNEE_NOT_IN_PROJECT");
+        }
+        if (!input.tags().isEmpty()) {
+            tags.addMissing(PermissionScope.column(projectId, column.id()), input.tags());
         }
         var task = new Task(UUID.randomUUID(), projectId, column.workflowId(), column.id(), currentUser.id(),
                 input.title(), input.description(), input.priority(), input.dueDate(),
