@@ -76,5 +76,7 @@ class HistoryPersistenceTest extends PostgresTestSupport {
         var beyond = events.find(project, null, actor, new HistoryFilter(1, 2, Set.of(), null, time));
         assertThat(beyond.total()).isEqualTo(2);
         assertThat(beyond.items()).isEmpty();
+        var between = new HistoryFilter(1, 0, Set.of(), time.plusNanos(1), time.plusSeconds(1).minusNanos(1));
+        assertThat(events.find(project, null, actor, between).total()).isZero();
     }
 }

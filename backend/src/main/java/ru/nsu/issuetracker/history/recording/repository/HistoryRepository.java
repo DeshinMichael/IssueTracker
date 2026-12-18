@@ -3,6 +3,7 @@ package ru.nsu.issuetracker.history.recording.repository;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -54,12 +55,13 @@ public class HistoryRepository {
             params.addValue("types", filter.types().stream().map(Enum::name).toList());
         }
         if (filter.from() != null) {
-            scope += " AND occurred_at >= :start";
-            params.addValue("start", filter.from().atOffset(ZoneOffset.UTC));
+            var start = filter.from().truncatedTo(ChronoUnit.MICROS);
+            scope += start.equals(filter.from()) ? " AND occurred_at >= :start" : " AND occurred_at > :start";
+            params.addValue("start", start.atOffset(ZoneOffset.UTC));
         }
         if (filter.to() != null) {
             scope += " AND occurred_at <= :end";
-            params.addValue("end", filter.to().atOffset(ZoneOffset.UTC));
+            params.addValue("end", filter.to().truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC));
         }
         long total = queries.queryForObject("SELECT count(*)" + scope, params, Long.class);
         params.addValue("limit", filter.limit()).addValue("offset", filter.offset());

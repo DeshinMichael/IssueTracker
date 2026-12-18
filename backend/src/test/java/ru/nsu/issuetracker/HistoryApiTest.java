@@ -356,6 +356,7 @@ class HistoryApiTest extends PostgresTestSupport {
     @ParameterizedTest
     @ValueSource(strings = {"limit=0", "limit=abc", "offset=-1", "limit=1&limit=2", "unknown=0",
             "eventType=UNKNOWN", "eventType=TASK_MOVED,", "actorId=1-2-3-4-5", "from=yesterday",
+            "to=0000-01-01T00:00:00Z", "from=2026-12-01T12:00:00-03:00",
             "from=2026-12-02T00:00:00Z&to=2026-12-01T00:00:00Z"})
     void rejectsMalformedHistoryFilters(String query) throws Exception {
         historyError(user, "/api/projects/" + project() + "/history?" + query, 400, "INVALID_REQUEST");

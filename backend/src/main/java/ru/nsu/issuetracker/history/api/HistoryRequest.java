@@ -2,6 +2,8 @@ package ru.nsu.issuetracker.history.api;
 
 import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.UUID;
@@ -25,7 +27,8 @@ public record HistoryRequest(UUID actorId, HistoryFilter filter) {
     }
 
     private static HistoryRequest parse(MultiValueMap<String, String> query, Set<String> allowed) {
-        if (!allowed.containsAll(query.keySet()) || query.values().stream().anyMatch(values -> values.size() != 1)) {
+        if (!allowed.containsAll(query.keySet())
+                || query.values().stream().anyMatch(values -> values.size() != 1 || values.getFirst() == null)) {
             throw new InvalidQuery();
         }
         try {
@@ -51,9 +54,10 @@ public record HistoryRequest(UUID actorId, HistoryFilter filter) {
         if (value == null) {
             return null;
         }
-        if (!value.endsWith("Z") && !value.endsWith("+00:00")) {
+        var timestamp = OffsetDateTime.parse(value);
+        if (!timestamp.getOffset().equals(ZoneOffset.UTC) || timestamp.getYear() < 1 || timestamp.getYear() > 9999) {
             throw new InvalidQuery();
         }
-        return Instant.parse(value);
+        return timestamp.toInstant();
     }
 }
