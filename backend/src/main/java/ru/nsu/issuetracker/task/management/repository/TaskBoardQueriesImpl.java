@@ -8,6 +8,9 @@ import java.util.UUID;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Nulls;
+import jakarta.persistence.criteria.Order;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
@@ -48,13 +51,27 @@ class TaskBoardQueriesImpl implements TaskBoardQueries {
         }
         addDeadlines(cb, task.get("dueDate"), filter, conditions);
         query.select(task).where(conditions);
-        query.orderBy(cb.asc(column.get("position")), cb.asc(task.get("position")),
+        query.orderBy(cb.asc(column.get("position")), taskOrder(cb, task, filter),
                 cb.asc(task.get("createdAt")), cb.asc(task.get("id")));
         var result = manager.createQuery(query);
         if (filter.search() != null) {
             result.setParameter("search", filter.search());
         }
         return result.getResultList();
+    }
+
+    private Order taskOrder(CriteriaBuilder cb, Root<Task> task, TaskFilter filter) {
+        Expression<?> field = switch (filter.sortBy()) {
+            case POSITION -> task.get("position");
+            case PRIORITY -> cb.<String, Integer>selectCase(task.get("priority"))
+                    .when("LOW", 0).when("NORMAL", 1).when("HIGH", 2).when("CRITICAL", 3).otherwise(4);
+            case DUE_DATE -> task.get("dueDate");
+            case CREATED_AT -> task.get("createdAt");
+            case UPDATED_AT -> task.get("updatedAt");
+            case TITLE -> task.get("title");
+        };
+        return filter.sortOrder() == TaskFilter.SortOrder.ASC
+                ? cb.asc(field, Nulls.LAST) : cb.desc(field, Nulls.LAST);
     }
 
     private Predicate assignees(CriteriaBuilder cb, CriteriaQuery<Task> query, Root<Task> task, TaskFilter filter) {

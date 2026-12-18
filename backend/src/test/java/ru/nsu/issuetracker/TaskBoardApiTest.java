@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -95,6 +97,46 @@ class TaskBoardApiTest extends PostgresTestSupport {
     void returnsTheContractErrorForInvalidParameters() throws Exception {
         var error = request(owner, get(path + "/board?priority=urgent"), 400);
         assertThat(error.get("code").asString()).isEqualTo("INVALID_REQUEST");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "position,  C A D B, B D A C",
+            "priority,  D C B A, A B C D",
+            "dueDate,   B C D A, D C B A",
+            "createdAt, D A C B, B C A D",
+            "updatedAt, A C B D, D B C A",
+            "title,     A B C D, D C B A"
+    })
+    void sortsBothWaysWithinColumns(String field, String ascending, String descending) throws Exception {
+        create(Map.of("title", "C", "priority", "NORMAL", "dueDate", "2026-01-02T00:00:00Z"));
+        create(Map.of("title", "A", "priority", "CRITICAL"));
+        create(Map.of("title", "D", "priority", "LOW", "dueDate", "2026-01-03T00:00:00Z"));
+        create(Map.of("title", "B", "priority", "HIGH", "dueDate", "2026-01-01T00:00:00Z"));
+        create(Map.of("title", "E"));
+        var next = board("").get("workflow").get("columns").get(1).get("id").asString();
+        jdbc.update("UPDATE tasks SET column_id = ?, position = 0 WHERE project_id = ? AND title = 'E'",
+                UUID.fromString(next), project);
+        jdbc.update("""
+                UPDATE tasks SET created_at = date '2025-01-01' + CASE title
+                    WHEN 'C' THEN 3 WHEN 'A' THEN 2 WHEN 'D' THEN 1 ELSE 4 END,
+                    updated_at = date '2025-01-01' + CASE title
+                    WHEN 'C' THEN 6 WHEN 'A' THEN 5 WHEN 'D' THEN 8 ELSE 7 END
+                WHERE project_id = ?
+                """, project);
+        assertTitles("?sortBy=" + field + "&sortOrder=ASC", (ascending + " E").split(" "));
+        assertTitles("?sortBy=" + field + "&sortOrder=DESC", (descending + " E").split(" "));
+    }
+
+    @Test
+    void breaksDescendingTiesByAscendingCreationTimeThenId() throws Exception {
+        create(Map.of("title", "Late"));
+        create(Map.of("title", "First"));
+        create(Map.of("title", "Second"));
+        jdbc.update("UPDATE tasks SET created_at = '2020-01-01' WHERE project_id = ? AND position > 0", project);
+        var expected = jdbc.queryForList("SELECT title FROM tasks WHERE project_id = ? ORDER BY created_at, id",
+                String.class, project);
+        assertTitles("?sortBy=priority&sortOrder=DESC", expected.toArray(String[]::new));
     }
 
     private UUID user() {
