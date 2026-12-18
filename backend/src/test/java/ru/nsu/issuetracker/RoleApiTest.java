@@ -506,6 +506,31 @@ class RoleApiTest extends PostgresTestSupport {
         assertThat(eventCount()).isEqualTo(count);
     }
 
+    @Test
+    void memberActivityAndProjectHistoryHaveIndependentPermissions() throws Exception {
+        var activity = path + "/members/" + admin + "/activity";
+        var history = path + "/history";
+        changeRules(admin, memberRole, Map.of("projectAccess",
+                group(rule("VIEW_MEMBER_ACTIVITY", "PROJECT", project))), 200);
+        request(member, get(history), 403);
+        var page = request(member, get(activity + "?eventType=PROJECT_CREATED"), 200);
+        assertThat(page.get("total").asInt()).isOne();
+        assertThat(page.at("/items/0/actor/id").asString()).isEqualTo(admin.toString());
+        var empty = request(member, get(path + "/members/" + member + "/activity"), 200);
+        assertThat(empty.at("/items").size()).isZero();
+        assertThat(empty.get("total").asInt()).isZero();
+        request(member, get(activity + "?actorId=" + member), 400);
+        var outsider = user();
+        request(outsider, get(activity), 404);
+        request(outsider, get(history), 404);
+        var missing = request(member, get(path + "/members/" + outsider + "/activity"), 404);
+        assertThat(missing.get("code").asString()).isEqualTo("MEMBER_NOT_FOUND");
+        changeRules(admin, memberRole, Map.of("projectAccess",
+                group(rule("VIEW_PROJECT_HISTORY", "PROJECT", project))), 200);
+        request(member, get(activity), 403);
+        assertThat(request(member, get(history), 200).get("total").asInt()).isEqualTo(3);
+    }
+
     private Map<String, ?> rule(String action, String scope, Object id) {
         return Map.of("action", action, "scopeType", scope, "scopeId", id);
     }
