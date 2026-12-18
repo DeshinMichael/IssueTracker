@@ -12,10 +12,23 @@ public record TaskPatch(JsonNode fields) {
     private static final Set<String> EDIT_FIELDS = Set.of("title", "description", "priority", "assigneeIds", "dueDate");
 
     public TaskPatch {
-        if (!fields.isObject() || fields.propertyNames().stream().noneMatch(EDIT_FIELDS::contains)
-                || fields.propertyNames().stream().anyMatch(key -> !EDIT_FIELDS.contains(key) && !key.equals("expectedUpdatedAt"))) {
+        if (!fields.isObject() || fields.isEmpty()
+                || (fields.size() == 1 && fields.has("expectedUpdatedAt"))) {
             throw new TaskException(400, "VALIDATION_ERROR");
         }
+        for (var key : fields.propertyNames()) {
+            if (!EDIT_FIELDS.contains(key) && !key.equals("tags") && !key.equals("expectedUpdatedAt")) {
+                throw new TaskException(400, "VALIDATION_ERROR");
+            }
+        }
+    }
+
+    public boolean editsDetails() {
+        return EDIT_FIELDS.stream().anyMatch(fields::has);
+    }
+
+    public boolean editsTags() {
+        return fields.has("tags");
     }
 
     public void checkVersion(Instant current) {
@@ -35,7 +48,7 @@ public record TaskPatch(JsonNode fields) {
         var assignees = current.assignees().stream().map(person -> person.id().toString()).toList();
         return new CreateTaskRequest(text("title", current.title(), false),
                 text("description", current.description(), true), text("priority", current.priority(), false),
-                list("assigneeIds", assignees), current.tags(),
+                list("assigneeIds", assignees), list("tags", current.tags()),
                 text("dueDate", current.dueDate() == null ? null : current.dueDate().toString(), true)).normalized();
     }
 

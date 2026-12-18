@@ -28,10 +28,9 @@ public class TagService {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void addMissing(PermissionScope scope, List<String> names) {
-        access.require(scope.projectId(), ProjectAction.ADD_TAG, scope);
+    public void addMissing(UUID projectId, List<String> names) {
         if (!names.isEmpty()) {
-            tags.addMissing(scope.projectId(), names);
+            tags.addMissing(projectId, names);
         }
     }
 }

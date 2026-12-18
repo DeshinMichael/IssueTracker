@@ -66,7 +66,8 @@ public class TaskService implements ColumnTasks {
             throw new TaskException(422, "ASSIGNEE_NOT_IN_PROJECT");
         }
         if (!input.tags().isEmpty()) {
-            tags.addMissing(PermissionScope.column(projectId, column.id()), input.tags());
+            access.require(projectId, ProjectAction.ADD_TAG, PermissionScope.column(projectId, column.id()));
+            tags.addMissing(projectId, input.tags());
         }
         var task = new Task(UUID.randomUUID(), projectId, column.workflowId(), column.id(), currentUser.id(),
                 input.title(), input.description(), input.priority(), input.dueDate(),
@@ -99,7 +100,12 @@ public class TaskService implements ColumnTasks {
                 .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
         var patch = new TaskPatch(fields);
         var scope = new PermissionScope(projectId, ScopeKind.TASK, taskId, task.columnId());
-        access.require(projectId, ProjectAction.EDIT_TASK, scope);
+        if (patch.editsDetails()) {
+            access.require(projectId, ProjectAction.EDIT_TASK, scope);
+        }
+        if (patch.editsTags()) {
+            access.require(projectId, ProjectAction.ADD_TAG, scope);
+        }
         patch.checkVersion(task.updatedAt());
         var before = read.details(task);
         var input = patch.normalized(before);
@@ -108,11 +114,15 @@ public class TaskService implements ColumnTasks {
         }
         if (input.title().equals(before.title()) && Objects.equals(input.description(), before.description())
                 && input.priority().equals(before.priority()) && Objects.equals(input.dueDate(), before.dueDate())
+                && input.tags().equals(before.tags())
                 && input.assigneeIds().equals(before.assignees().stream().map(person -> person.id()).toList())) {
             return before;
         }
+        if (patch.editsTags()) {
+            tags.addMissing(projectId, input.tags());
+        }
         task.updateDetails(input.title(), input.description(), input.priority(), input.dueDate(),
-                input.assigneeIds(), nextUpdate(task));
+                input.assigneeIds(), input.tags(), nextUpdate(task));
         tasks.flush();
         var after = read.details(task);
         var changes = new ArrayList<FieldChange>();
@@ -120,6 +130,7 @@ public class TaskService implements ColumnTasks {
         changed(changes, "description", before.description(), after.description());
         changed(changes, "priority", before.priority(), after.priority());
         changed(changes, "assignees", before.assignees(), after.assignees());
+        changed(changes, "tags", before.tags(), after.tags());
         changed(changes, "dueDate", before.dueDate(), after.dueDate());
         history.record(EventType.TASK_UPDATED, projectId, taskId, task.title(), taskId, changes);
         return after;

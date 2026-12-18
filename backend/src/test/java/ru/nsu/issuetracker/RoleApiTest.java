@@ -337,6 +337,41 @@ class RoleApiTest extends PostgresTestSupport {
         return request(member, get(path + "/board"), 200).get("workflow").get("transitions").get(0);
     }
 
+    @Test
+    void checksTaskAndColumnPermissionsForTagsAndMixedPatches() throws Exception {
+        var task = request(admin, post(path + "/tasks").contentType("application/json").content("""
+                {"title":"Original"}
+                """), 201);
+        var url = path + "/tasks/" + task.get("id").asString();
+        var edit = rule("EDIT_TASK", "COLUMN", task.get("columnId").asString());
+        var tag = rule("ADD_TAG", "TASK", task.get("id").asString());
+        var mixed = """
+                {"title":"Changed","tags":["api"]}
+                """;
+        changeRules(admin, memberRole, Map.of("tasks", group(edit, rule("CREATE_TASK", "PROJECT", project))), 200);
+        request(member, post(path + "/tasks").contentType("application/json").content(mixed), 403);
+        request(member, patch(url).contentType("application/json").content(mixed), 403);
+        assertThat(request(member, get(path + "/tags"), 200).get("items").isEmpty()).isTrue();
+        assertThat(request(member, get(url), 200)).isEqualTo(task);
+        changeRules(admin, memberRole, Map.of("tasks", group(tag)), 200);
+        request(member, patch(url).contentType("application/json").content(mixed), 403);
+        request(member, patch(url).contentType("application/json").content("""
+                {"tags":["one","two"]}
+                """), 200);
+        request(member, patch(url).contentType("application/json").content("""
+                {"tags":["two","one"]}
+                """), 200);
+        request(member, patch(url).contentType("application/json").content("""
+                {"tags":null}
+                """), 200);
+        assertThat(request(member, get(url), 200).get("tags").isEmpty()).isTrue();
+        assertThat(request(member, get(path + "/tags"), 200).get("items").size()).isEqualTo(2);
+        changeRules(admin, memberRole, Map.of("tasks", group(tag, edit)), 200);
+        var saved = request(member, patch(url).contentType("application/json").content(mixed), 200);
+        assertThat(saved.get("title").asString()).isEqualTo("Changed");
+        assertThat(saved.get("tags").get(0).asString()).isEqualTo("api");
+    }
+
     private Map<String, ?> rule(String action, String scope, Object id) {
         return Map.of("action", action, "scopeType", scope, "scopeId", id);
     }
