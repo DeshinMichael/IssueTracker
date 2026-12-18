@@ -44,7 +44,7 @@ class BoardTypeMigrationTest extends PostgresTestSupport {
         config.target("5").load().migrate();
         jdbc.update("INSERT INTO task_tags (task_id, name, position) VALUES (?, 'legacy', 0)", task);
         jdbc.update("UPDATE tasks SET position = 3 WHERE id = ?", task);
-        config.target("15").load().migrate();
+        config.target("latest").load().migrate();
 
         assertThat(jdbc.queryForObject("""
                 SELECT p.color FROM project_tags p JOIN task_tags tag ON p.name = tag.name
