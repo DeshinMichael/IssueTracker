@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -45,6 +46,12 @@ public class TaskController {
     @GetMapping("/{projectId}/tasks/{taskId}")
     public TaskDetails get(@PathVariable String projectId, @PathVariable String taskId) {
         return tasks.get(TaskRequestIds.parse(projectId), TaskRequestIds.parse(taskId));
+    }
+
+    @DeleteMapping("/{projectId}/tasks/{taskId}")
+    public ResponseEntity<Void> delete(@PathVariable String projectId, @PathVariable String taskId) {
+        tasks.delete(TaskRequestIds.parse(projectId), TaskRequestIds.parse(taskId));
+        return ResponseEntity.noContent().build();
     }
 
     @PatchMapping("/{projectId}/tasks/{taskId}")
