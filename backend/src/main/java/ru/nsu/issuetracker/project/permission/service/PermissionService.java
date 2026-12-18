@@ -94,6 +94,13 @@ public class PermissionService implements WorkflowPermissions {
         }
     }
 
+    public void requireRemoval(ProjectContext context, List<PermissionRule> grants) {
+        var matrix = new PermissionMatrix(read(context.roleId()));
+        for (var rule : grants) {
+            checkChange(context, matrix, rule, false);
+        }
+    }
+
     public void requireAssignment(ProjectContext context, ProjectRole target, boolean demotesAdmin) {
         if (context.hasAllPermissions()) {
             return;

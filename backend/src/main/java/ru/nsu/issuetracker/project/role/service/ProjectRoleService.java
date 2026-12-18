@@ -1,5 +1,6 @@
 package ru.nsu.issuetracker.project.role.service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -13,6 +14,7 @@ import ru.nsu.issuetracker.history.model.FieldChange;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
+import ru.nsu.issuetracker.project.invitation.repository.InvitationRepository;
 import ru.nsu.issuetracker.project.management.exception.ProjectRoleException;
 import ru.nsu.issuetracker.project.membership.service.ProjectMemberService;
 import ru.nsu.issuetracker.project.role.dto.CreateRoleRequest;
@@ -25,13 +27,15 @@ import tools.jackson.databind.JsonNode;
 @Service
 public class ProjectRoleService {
     private final ProjectRoleRepository roles;
+    private final InvitationRepository invitations;
     private final ProjectAccess access;
     private final ProjectMemberService members;
     private final HistoryWriter history;
     private final PermissionService permissions;
 
     public ProjectRoleService(ProjectRoleRepository roles, ProjectAccess access, ProjectMemberService members,
-            HistoryWriter history, PermissionService permissions) {
+            HistoryWriter history, PermissionService permissions, InvitationRepository invitations) {
+        this.invitations = invitations;
         this.permissions = permissions;
         this.members = members;
         this.history = history;
@@ -104,6 +108,28 @@ public class ProjectRoleService {
             history.record(EventType.ROLE_UPDATED, projectId, roleId, role.name(), null, changes);
         }
         return RoleDetails.from(role, after);
+    }
+
+    @Transactional
+    public void delete(UUID projectId, UUID roleId) {
+        var context = access.lockForChange(projectId, ProjectAction.CREATE_ROLE, PermissionScope.project(projectId));
+        var role = roles.findByProjectIdAndId(projectId, roleId)
+                .orElseThrow(() -> new ProjectRoleException(404, "ROLE_NOT_FOUND", "Роль не найдена"));
+        if (role.isSystem()) {
+            throw new ProjectRoleException(403, "SYSTEM_ROLE_IMMUTABLE", "Нельзя удалить системную роль");
+        }
+        var rules = permissions.read(roleId);
+        permissions.requireRemoval(context, rules);
+        invitations.expire(projectId, Instant.now());
+        if (roles.isAssigned(projectId, roleId) || invitations.hasPendingRole(projectId, roleId)) {
+            throw new ProjectRoleException(409, "ROLE_IN_USE", "Роль назначена участнику или указана в приглашении");
+        }
+        var snapshot = RoleDetails.from(role, rules);
+        roles.delete(role);
+        history.record(EventType.ROLE_DELETED, projectId, roleId, snapshot.name(), null, List.of(
+                history.change("name", snapshot.name(), null),
+                history.change("description", snapshot.description(), null),
+                history.change("permissions", snapshot.permissions(), null)));
     }
 
     @Transactional(readOnly = true)
