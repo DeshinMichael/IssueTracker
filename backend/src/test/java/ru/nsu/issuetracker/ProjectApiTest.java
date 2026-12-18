@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import ru.nsu.issuetracker.project.membership.entity.ProjectMember;
 import ru.nsu.issuetracker.project.membership.repository.ProjectMemberRepository;
+import ru.nsu.issuetracker.project.management.repository.ProjectDeletionRepository;
 import ru.nsu.issuetracker.project.management.repository.ProjectRepository;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -25,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -40,6 +42,7 @@ class ProjectApiTest extends PostgresTestSupport {
     @Autowired JsonMapper json;
     @Autowired ProjectRepository projects;
     @MockitoSpyBean ProjectMemberRepository members;
+    @MockitoSpyBean ProjectDeletionRepository deletion;
     MockMvc mvc;
 
     @BeforeEach
@@ -300,6 +303,21 @@ class ProjectApiTest extends PostgresTestSupport {
                 .andReturn().getResponse().getContentAsString());
         assertThat(list.get("items").get(0)).isEqualTo(created);
         assertThat(board.get("project")).isEqualTo(created);
+    }
+
+    @Test
+    void restoresProjectAndHistoryWhenCleanupFails() throws Exception {
+        var id = createProject("Keep");
+        doAnswer(call -> {
+            call.callRealMethod();
+            throw new IllegalStateException("Cleanup failed");
+        }).when(deletion).deleteContents(id);
+        mvc.perform(delete("/api/projects/" + id).contentType("application/json")
+                        .content("{\"confirmationName\":\"Keep\"}"))
+                .andExpect(status().isInternalServerError());
+        mvc.perform(get("/api/projects/" + id + "/board")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.workflow.columns.length()").value(3));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_events WHERE project_id = ?", Long.class, id)).isOne();
     }
 
     private static String request(Object name, Object description) {

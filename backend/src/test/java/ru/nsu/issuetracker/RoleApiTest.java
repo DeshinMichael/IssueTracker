@@ -461,6 +461,51 @@ class RoleApiTest extends PostgresTestSupport {
                 UUID.fromString(other))).isEqualTo(2);
     }
 
+    @Test
+    void concurrentAdminExitsLeaveOneAdministrator() throws Exception {
+        assign(admin, member, adminRole, 200);
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> leave(start, admin));
+            var second = pool.submit(() -> leave(start, member));
+            assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(204, 409);
+        }
+        assertThat(jdbc.queryForList("SELECT role_id FROM project_members WHERE project_id = ?", UUID.class, project))
+                .containsExactly(adminRole);
+        assertThat(eventCount()).isEqualTo(3);
+    }
+
+    private int leave(CyclicBarrier start, UUID actor) throws Exception {
+        var auth = UsernamePasswordAuthenticationToken.authenticated(actor, null, List.of());
+        var request = delete(path + "/members/" + actor).with(authentication(auth)).with(csrf().asHeader());
+        start.await(10, TimeUnit.SECONDS);
+        return mvc.perform(request).andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    void historyFailureRestoresDeletedTaskAndRemovedMemberWithAssignments() throws Exception {
+        var task = request(admin, post(path + "/tasks").contentType("application/json")
+                .content(json.writeValueAsString(Map.of("title", "Fix", "assigneeIds", List.of(member)))), 201);
+        var url = path + "/tasks/" + task.get("id").asString();
+        request(admin, post(url + "/comments").contentType("application/json").content("{\"text\":\"Keep\"}"), 201);
+        var count = eventCount();
+        doAnswer(call -> {
+            call.callRealMethod();
+            ActivityEvent event = call.getArgument(0);
+            if (event.eventType() == EventType.TASK_DELETED || event.eventType() == EventType.MEMBER_REMOVED) {
+                throw new IllegalStateException("History unavailable");
+            }
+            return null;
+        }).when(events).append(any());
+        request(admin, delete(url), 500);
+        request(admin, delete(path + "/members/" + member), 500);
+        assertThat(request(member, get(url), 200)).isEqualTo(task);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM task_comments WHERE task_id = ?", Long.class,
+                UUID.fromString(task.get("id").asString()))).isOne();
+        assertThat(eventCount()).isEqualTo(count);
+    }
+
     private Map<String, ?> rule(String action, String scope, Object id) {
         return Map.of("action", action, "scopeType", scope, "scopeId", id);
     }
