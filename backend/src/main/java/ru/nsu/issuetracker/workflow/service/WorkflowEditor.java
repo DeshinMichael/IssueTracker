@@ -49,14 +49,14 @@ public class WorkflowEditor {
         var edit = begin(projectId);
         configure(projectId);
         var saved = columns.save(edit.workflow(), id, input);
-        return finish(edit).workflow().columns().stream().filter(c -> c.id().equals(saved)).findFirst().orElseThrow();
+        return finish(edit, saved).workflow().columns().stream().filter(c -> c.id().equals(saved)).findFirst().orElseThrow();
     }
 
     public WorkflowDetails start(UUID projectId, WorkflowInput input) {
         var edit = begin(projectId);
         configure(projectId);
         columns.start(edit.workflow(), input);
-        return finish(edit);
+        return finish(edit, edit.workflow().startColumnId());
     }
 
     public WorkflowBoard.TransitionDetails saveTransition(UUID projectId, UUID id, WorkflowInput input) {
@@ -68,19 +68,19 @@ public class WorkflowEditor {
             edges.update(edit.workflow(), id, input);
             saved = id;
         }
-        return finish(edit).workflow().transitions().stream().filter(t -> t.id().equals(saved)).findFirst().orElseThrow();
+        return finish(edit, saved).workflow().transitions().stream().filter(t -> t.id().equals(saved)).findFirst().orElseThrow();
     }
 
     public void deleteTransition(UUID projectId, UUID id) {
         var edit = begin(projectId);
         edges.delete(edit.workflow(), id);
-        finish(edit);
+        finish(edit, id);
     }
 
     public void deleteColumn(UUID projectId, UUID id, UUID targetId) {
         var edit = begin(projectId);
         columns.delete(edit.workflow(), id, targetId, configure(projectId).hasAllPermissions());
-        finish(edit);
+        finish(edit, id);
     }
 
     public WorkflowDetails batch(UUID projectId, WorkflowInput input) {
@@ -94,7 +94,7 @@ public class WorkflowEditor {
         for (var node : operations) {
             apply(edit.workflow(), WorkflowOperation.parse(node, references), references);
         }
-        return finish(edit);
+        return finish(edit, edit.workflow().id());
     }
 
     private void apply(Workflow workflow, WorkflowOperation operation, Map<String, UUID> references) {
@@ -143,7 +143,25 @@ public class WorkflowEditor {
         return new Edit(workflows.findByProjectId(projectId).orElseThrow(), project.projectName(), reader.board(projectId));
     }
 
-    private WorkflowDetails finish(Edit edit) {
+    private String objectName(WorkflowBoard board, UUID id) {
+        for (var column : board.columns()) {
+            if (column.id().equals(id)) {
+                return column.name();
+            }
+        }
+        for (var edge : board.transitions()) {
+            if (edge.id().equals(id)) {
+                return columnName(board, edge.sourceId()) + " -> " + columnName(board, edge.targetId());
+            }
+        }
+        return null;
+    }
+
+    private String columnName(WorkflowBoard board, UUID id) {
+        return board.columns().stream().filter(column -> column.id().equals(id)).findFirst().orElseThrow().name();
+    }
+
+    private WorkflowDetails finish(Edit edit, UUID objectId) {
         var workflow = edit.workflow();
         var graph = new WorkflowGraph(transitions.findOrderedByWorkflowId(workflow.id()));
         if (!graph.validReturns()) {
@@ -163,8 +181,9 @@ public class WorkflowEditor {
             changes.add(history.change("transitions", before.transitions(), after.transitions()));
         }
         if (!changes.isEmpty()) {
-            history.record(EventType.WORKFLOW_UPDATED, workflow.projectId(), workflow.id(),
-                    edit.projectName(), null, changes);
+            var name = objectId.equals(workflow.id()) ? edit.projectName() : objectName(after, objectId);
+            history.record(EventType.WORKFLOW_UPDATED, workflow.projectId(), objectId,
+                    name == null ? objectName(before, objectId) : name, null, changes);
         }
         return new WorkflowDetails(workflow.projectId(), after);
     }
