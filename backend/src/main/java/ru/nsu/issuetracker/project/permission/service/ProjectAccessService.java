@@ -66,7 +66,7 @@ public class ProjectAccessService implements ProjectAccess {
         }
         var project = access.project();
         return new ProjectContext(project.id(), project.name(), project.description(), project.createdAt(),
-                access.role().id(), access.role().name(), access.role().hasAllPermissions());
+                access.role().id(), access.role().name(), access.role().hasAllPermissions(), project.boardVersion());
     }
 
     @Override

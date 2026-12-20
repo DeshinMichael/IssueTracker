@@ -240,6 +240,8 @@ class TaskApiTest extends PostgresTestSupport {
             }
             assertThat(positions).containsExactlyInAnyOrder(0, 1, 2, 3);
         }
+        assertThat(perform(user, get("/api/projects/" + graph.project() + "/board"))
+                .getHeader("X-Board-Version")).isEqualTo("4");
     }
 
     @ParameterizedTest
@@ -324,6 +326,8 @@ class TaskApiTest extends PostgresTestSupport {
                 () -> move(user, graph, task, graph.start(), graph.progress())));
         assertThat(responses.stream().map(MockHttpServletResponse::getStatus).toList()).containsExactlyInAnyOrder(200, 409);
         assertError(responses.stream().filter(r -> r.getStatus() == 409).findFirst().orElseThrow(), 409, "CONFLICT_STATE");
+        assertThat(perform(user, get("/api/projects/" + graph.project() + "/board"))
+                .getHeader("X-Board-Version")).isEqualTo("2");
         assertThat(moveEventCount(task)).isEqualTo(1);
         assertThat(body(perform(user, get(path(graph) + "/" + task.get("id").asString()))).get("columnId").asString())
                 .isEqualTo(graph.progress());
@@ -413,6 +417,8 @@ class TaskApiTest extends PostgresTestSupport {
         assertError(update(url, Map.of("title", "Old", "expectedUpdatedAt", task.get("updatedAt"))), 409, "CONFLICT_STATE");
         assertError(update(url, Map.of("assigneeIds", List.of(user()))), 422, "ASSIGNEE_NOT_IN_PROJECT");
         assertError(update(url, Map.of("columnId", graph.progress())), 400, "INVALID_REQUEST");
+        assertThat(perform(user, get("/api/projects/" + graph.project() + "/board"))
+                .getHeader("X-Board-Version")).isEqualTo("2");
         assertThat(body(perform(user, get(url)))).isEqualTo(saved);
         var deadline = "2027-01-03T10:00:00Z";
         var changed = body(update(url, Map.of("description", " Revised ", "dueDate", deadline)));
@@ -528,6 +534,8 @@ class TaskApiTest extends PostgresTestSupport {
         assertThat(jdbc.queryForObject("SELECT object_name FROM activity_events WHERE task_id = ? AND event_type = 'TASK_DELETED'",
                 String.class, id)).isEqualTo("Removed");
         assertThat(row(next).get("position")).isEqualTo(0);
+        assertThat(perform(user, get("/api/projects/" + graph.project() + "/board"))
+                .getHeader("X-Board-Version")).isEqualTo("4");
     }
 
     private long moveEventCount(JsonNode task) {

@@ -13,6 +13,7 @@ import ru.nsu.issuetracker.history.api.HistoryFilter;
 import ru.nsu.issuetracker.history.api.HistoryResponse;
 import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
+import ru.nsu.issuetracker.project.api.BoardRevision;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
@@ -22,6 +23,7 @@ import ru.nsu.issuetracker.project.permission.service.PermissionService;
 import ru.nsu.issuetracker.project.management.exception.ProjectRoleException;
 import ru.nsu.issuetracker.project.management.exception.ProjectValidationException;
 import ru.nsu.issuetracker.project.membership.dto.MemberDetails;
+import ru.nsu.issuetracker.project.membership.repository.MemberWithRole;
 import ru.nsu.issuetracker.project.membership.repository.ProjectMemberRepository;
 import ru.nsu.issuetracker.project.role.entity.ProjectRole;
 import ru.nsu.issuetracker.project.role.repository.ProjectRoleRepository;
@@ -33,6 +35,7 @@ import ru.nsu.issuetracker.web.ApiError;
 public class ProjectMemberService implements ProjectMembers {
     private final ProjectMemberRepository members;
     private final ProjectAccess access;
+    private final BoardRevision revisions;
     private final ProjectRoleRepository roles;
     private final HistoryWriter history;
     private final HistoryQueries historyQueries;
@@ -42,7 +45,7 @@ public class ProjectMemberService implements ProjectMembers {
 
     public ProjectMemberService(ProjectMemberRepository members, ProjectAccess access,
             ProjectRoleRepository roles, HistoryWriter history, PermissionService permissions,
-            CurrentActor actor, TaskAssignmentService assignments, HistoryQueries historyQueries) {
+            CurrentActor actor, TaskAssignmentService assignments, HistoryQueries historyQueries, BoardRevision revisions) {
         this.actor = actor;
         this.assignments = assignments;
         this.permissions = permissions;
@@ -51,6 +54,7 @@ public class ProjectMemberService implements ProjectMembers {
         this.historyQueries = historyQueries;
         this.members = members;
         this.access = access;
+        this.revisions = revisions;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -76,7 +80,11 @@ public class ProjectMemberService implements ProjectMembers {
         }
         var role = roles.findByProjectIdAndId(projectId, roleId)
                 .orElseThrow(() -> new ProjectRoleException(404, "ROLE_NOT_FOUND", "Роль не найдена"));
-        return assignMembers(context, role, Set.of(userId)).getFirst();
+        var row = assignMembers(context, role, Set.of(userId)).getFirst();
+        if (!row.role().id().equals(role.id())) {
+            revisions.advanceBoardVersion(projectId);
+        }
+        return MemberDetails.from(row, role);
     }
 
     @Transactional
@@ -91,6 +99,7 @@ public class ProjectMemberService implements ProjectMembers {
         assignments.unassignMember(projectId, userId);
         permissions.removeMemberRestrictions(projectId, userId);
         members.delete(row.member());
+        revisions.advanceBoardVersion(projectId);
         history.record(EventType.MEMBER_REMOVED, projectId, userId, row.name(), null,
                 List.of(history.change("roleId", row.role().id(), null),
                         history.change("roleName", row.role().name(), null)));
@@ -108,7 +117,7 @@ public class ProjectMemberService implements ProjectMembers {
         assignMembers(context, role, Set.copyOf(userIds));
     }
 
-    private List<MemberDetails> assignMembers(ProjectContext context, ProjectRole role, Set<UUID> userIds) {
+    private List<MemberWithRole> assignMembers(ProjectContext context, ProjectRole role, Set<UUID> userIds) {
         var projectId = role.projectId();
         var rows = members.findMembers(projectId, userIds);
         if (rows.size() != userIds.size()) {
@@ -127,7 +136,7 @@ public class ProjectMemberService implements ProjectMembers {
                                 history.change("roleName", row.role().name(), role.name())));
             }
         }
-        return rows.stream().map(row -> MemberDetails.from(row, role)).toList();
+        return rows;
     }
 
     @Override

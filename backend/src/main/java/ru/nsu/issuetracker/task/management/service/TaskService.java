@@ -17,6 +17,7 @@ import ru.nsu.issuetracker.history.api.HistoryResponse;
 import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
 import ru.nsu.issuetracker.history.model.FieldChange;
+import ru.nsu.issuetracker.project.api.BoardRevision;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.PermissionScopes;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
@@ -41,6 +42,7 @@ import tools.jackson.databind.JsonNode;
 public class TaskService implements ColumnTasks {
     private final TaskRepository tasks;
     private final ProjectAccess access;
+    private final BoardRevision revisions;
     private final PermissionScopes permissions;
     private final WorkflowQueries workflows;
     private final ProjectMembers members;
@@ -52,11 +54,12 @@ public class TaskService implements ColumnTasks {
 
     public TaskService(TaskRepository tasks, ProjectAccess access, WorkflowQueries workflows,
             ProjectMembers members, CurrentActor currentUser, TaskReadService read, HistoryWriter history,
-            TagService tags, PermissionScopes permissions, HistoryQueries historyQueries) {
+            TagService tags, PermissionScopes permissions, HistoryQueries historyQueries, BoardRevision revisions) {
         this.permissions = permissions;
         this.tasks = tasks;
         this.tags = tags;
         this.access = access;
+        this.revisions = revisions;
         this.workflows = workflows;
         this.members = members;
         this.currentUser = currentUser;
@@ -83,6 +86,7 @@ public class TaskService implements ColumnTasks {
                 tasks.nextPosition(column.id()), Instant.now().truncatedTo(ChronoUnit.MICROS),
                 input.assigneeIds(), input.tags());
         var details = read.details(tasks.saveAndFlush(task));
+        revisions.advanceBoardVersion(projectId);
         history.record(EventType.TASK_CREATED, projectId, task.id(), task.title(), task.id(), List.of(
                 history.change("title", null, details.title()),
                 history.change("description", null, details.description()),
@@ -127,6 +131,7 @@ public class TaskService implements ColumnTasks {
         tasks.flush();
         tasks.deferPositionCheck();
         renumber(tasks.findByProjectIdAndColumnIdOrderByPosition(projectId, task.columnId()));
+        revisions.advanceBoardVersion(projectId);
         history.record(EventType.TASK_DELETED, projectId, taskId, task.title(), taskId, List.of());
     }
 
@@ -173,6 +178,7 @@ public class TaskService implements ColumnTasks {
         changed(changes, "position", before.position(), after.position());
         changed(changes, "tags", before.tags(), after.tags());
         changed(changes, "dueDate", before.dueDate(), after.dueDate());
+        revisions.advanceBoardVersion(projectId);
         history.record(EventType.TASK_UPDATED, projectId, taskId, task.title(), taskId, changes);
         return after;
     }
@@ -222,6 +228,7 @@ public class TaskService implements ColumnTasks {
         var transition = workflows.requireTransition(projectId, task.workflowId(), source.id(), target.id());
         access.require(projectId, ProjectAction.MOVE_TASK,
                 PermissionScope.transition(projectId, transition.id(), source.id()));
+        revisions.advanceBoardVersion(projectId);
         move(projectId, task, source, target, tasks.nextPosition(target.id()));
         tasks.flush();
         tasks.deferPositionCheck();

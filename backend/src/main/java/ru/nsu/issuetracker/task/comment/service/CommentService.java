@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
+import ru.nsu.issuetracker.project.api.BoardRevision;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
@@ -24,16 +25,18 @@ import ru.nsu.issuetracker.task.management.repository.TaskRepository;
 @Service
 public class CommentService {
     private final ProjectAccess access;
+    private final BoardRevision revisions;
     private final TaskRepository tasks;
     private final CommentRepository comments;
     private final CurrentActor actor;
     private final HistoryWriter history;
 
     public CommentService(ProjectAccess access, TaskRepository tasks, CommentRepository comments,
-            CurrentActor actor, HistoryWriter history) {
+            CurrentActor actor, HistoryWriter history, BoardRevision revisions) {
         this.actor = actor;
         this.history = history;
         this.access = access;
+        this.revisions = revisions;
         this.tasks = tasks;
         this.comments = comments;
     }
@@ -49,6 +52,7 @@ public class CommentService {
     public Comment add(UUID projectId, UUID taskId, CommentRequest input) {
         lockForComment(projectId, taskId);
         var comment = comments.add(taskId, actor.id(), input.normalized());
+        revisions.advanceBoardVersion(projectId);
         history.record(EventType.COMMENT_ADDED, projectId, comment.id(), comment.text(), taskId,
                 List.of(history.change("text", null, comment.text())));
         return comment;
@@ -59,7 +63,12 @@ public class CommentService {
         lockForComment(projectId, taskId);
         var before = find(taskId, commentId);
         requireAuthor(before);
-        var updated = comments.update(taskId, commentId, input.normalized());
+        var text = input.normalized();
+        if (before.text().equals(text)) {
+            return before;
+        }
+        var updated = comments.update(taskId, commentId, text);
+        revisions.advanceBoardVersion(projectId);
         history.record(EventType.COMMENT_UPDATED, projectId, commentId, updated.text(), taskId,
                 List.of(history.change("text", before.text(), updated.text())));
         return updated;
@@ -73,6 +82,7 @@ public class CommentService {
             requireAuthor(comment);
         }
         comments.delete(taskId, commentId);
+        revisions.advanceBoardVersion(projectId);
         history.record(EventType.COMMENT_DELETED, projectId, commentId, comment.text(), taskId,
                 List.of(history.change("text", comment.text(), null)));
     }

@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
 import ru.nsu.issuetracker.history.model.FieldChange;
+import ru.nsu.issuetracker.project.api.BoardRevision;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
@@ -29,18 +30,20 @@ public class ProjectRoleService {
     private final ProjectRoleRepository roles;
     private final InvitationRepository invitations;
     private final ProjectAccess access;
+    private final BoardRevision revisions;
     private final ProjectMemberService members;
     private final HistoryWriter history;
     private final PermissionService permissions;
 
     public ProjectRoleService(ProjectRoleRepository roles, ProjectAccess access, ProjectMemberService members,
-            HistoryWriter history, PermissionService permissions, InvitationRepository invitations) {
+            HistoryWriter history, PermissionService permissions, InvitationRepository invitations, BoardRevision revisions) {
         this.invitations = invitations;
         this.permissions = permissions;
         this.members = members;
         this.history = history;
         this.roles = roles;
         this.access = access;
+        this.revisions = revisions;
     }
 
     @Transactional
@@ -64,6 +67,7 @@ public class ProjectRoleService {
         if (!input.userIds().isEmpty()) {
             members.assignInitialRoles(role, input.userIds());
         }
+        revisions.advanceBoardVersion(projectId);
         return details;
     }
 
@@ -105,6 +109,7 @@ public class ProjectRoleService {
         }
         if (!changes.isEmpty()) {
             role.update(input.name(), input.description());
+            revisions.advanceBoardVersion(projectId);
             history.record(EventType.ROLE_UPDATED, projectId, roleId, role.name(), null, changes);
         }
         return RoleDetails.from(role, after);
@@ -126,6 +131,7 @@ public class ProjectRoleService {
         }
         var snapshot = RoleDetails.from(role, rules);
         roles.delete(role);
+        revisions.advanceBoardVersion(projectId);
         history.record(EventType.ROLE_DELETED, projectId, roleId, snapshot.name(), null, List.of(
                 history.change("name", snapshot.name(), null),
                 history.change("description", snapshot.description(), null),

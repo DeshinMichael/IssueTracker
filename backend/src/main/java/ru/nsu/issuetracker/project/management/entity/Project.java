@@ -22,6 +22,9 @@ public class Project {
     @Column(nullable = false)
     private Instant createdAt;
 
+    @Column(nullable = false)
+    private long boardVersion;
+
     protected Project() { }
 
     public Project(UUID id, String name, String description, Instant createdAt) {
@@ -41,6 +44,10 @@ public class Project {
 
     public String description() {
         return description;
+    }
+
+    public long boardVersion() {
+        return boardVersion;
     }
 
     public Instant createdAt() {

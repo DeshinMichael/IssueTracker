@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.api.ScopeKind;
+import ru.nsu.issuetracker.project.api.WorkflowPermissions.TransitionRestriction;
 import ru.nsu.issuetracker.project.permission.entity.PermissionRule;
 
 @Repository
@@ -26,6 +27,17 @@ public class PermissionRuleRepository {
                 SELECT action, scope_type, scope_id, user_restrictions FROM permission_rules
                 WHERE role_id = ? ORDER BY action, scope_type, scope_id
                 """, (row, index) -> readRule(row), roleId);
+    }
+
+    public List<TransitionRestriction> transitionRestrictions(UUID projectId) {
+        return jdbc.query("""
+                SELECT p.role_id, p.scope_id, p.user_restrictions
+                FROM permission_rules p JOIN roles r ON r.id = p.role_id
+                WHERE r.project_id = ? AND p.action = 'MOVE_TASK' AND p.scope_type = 'TRANSITION'
+                    AND cardinality(p.user_restrictions) > 0
+                ORDER BY p.role_id, p.scope_id
+                """, (row, index) -> new TransitionRestriction(row.getObject(1, UUID.class),
+                row.getObject(2, UUID.class), List.of((UUID[]) row.getArray(3).getArray())), projectId);
     }
 
     public Map<UUID, List<PermissionRule>> findByProject(UUID projectId) {

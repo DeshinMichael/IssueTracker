@@ -2,6 +2,7 @@ package ru.nsu.issuetracker;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -12,6 +13,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -21,10 +23,14 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 @SpringBootTest(properties = {"spring.docker.compose.enabled=false", "issuetracker.local.enabled=false"})
@@ -186,6 +192,106 @@ class TaskBoardApiTest extends PostgresTestSupport {
         assertThat(denied.get("code").asString()).isEqualTo("PROJECT_NOT_FOUND");
     }
 
+    @Test
+    void matchesOnlyTheSameUserAndNormalizedQuery() throws Exception {
+        var member = addMember();
+        var other = addMember();
+        var query = "?tag=api&tag=web&priority=HIGH,LOW";
+        var tag = poll(member, query, null, 200).getHeader("ETag");
+        var equivalent = "?priority=LOW,HIGH,LOW&tag=web&tag=api&tag=web&sortBy=position&overdue=false";
+        poll(member, equivalent, tag, 304);
+        poll(member, query, "\"old\", " + tag.substring(2), 304);
+        poll(member, query, "*", 304);
+        poll(other, query, tag, 200);
+        poll(member, query + "&sortOrder=DESC", tag, 200);
+        poll(member, "?tag=api%2C%20web&priority=HIGH,LOW", tag, 200);
+        poll(member, "?priority=INVALID", tag, 400);
+    }
+
+    @Test
+    void overdueMembershipChangesAtTheDeadlineWithoutChangingRevision() throws Exception {
+        var deadline = Instant.parse("2030-01-01T00:00:00Z");
+        var pastDeadline = deadline.plusNanos(1);
+        create(Map.of("title", "Due", "dueDate", deadline.toString()));
+        var query = "?overdue=true";
+        try (var clock = mockStatic(Instant.class, CALLS_REAL_METHODS)) {
+            clock.when(Instant::now).thenReturn(deadline);
+            var first = poll(owner, query, null, 200);
+            var tag = first.getHeader("ETag");
+            assertThat(json.readTree(first.getContentAsByteArray()).get("tasks").isEmpty()).isTrue();
+            poll(owner, query, tag, 304);
+            clock.when(Instant::now).thenReturn(pastDeadline);
+            var changed = poll(owner, query, tag, 200);
+            assertThat(changed.getHeader("X-Board-Version")).isEqualTo(first.getHeader("X-Board-Version"));
+            assertThat(json.readTree(changed.getContentAsByteArray()).at("/tasks/0/title").asString()).isEqualTo("Due");
+            poll(owner, query, changed.getHeader("ETag"), 304);
+        }
+    }
+
+    @Test
+    void neverReusesCachedDataAfterRemovalOrProjectDeletion() throws Exception {
+        var member = addMember();
+        create(Map.of("title", "Private", "assigneeIds", List.of(member)));
+        var tag = poll(member, "", null, 200).getHeader("ETag");
+        request(owner, delete(path + "/members/" + member), 204);
+        var removed = poll(member, "", tag, 404);
+        assertThat(removed.getHeader("ETag")).isNull();
+        assertThat(removed.getHeader("X-Board-Version")).isNull();
+        assertThat(removed.getContentAsString()).contains("PROJECT_NOT_FOUND").doesNotContain("Private");
+        poll(member, "", "*", 404);
+        var current = poll(owner, "", null, 200);
+        assertThat(current.getHeader("X-Board-Version")).isEqualTo("2");
+        request(owner, delete(path).contentType("application/json").content("{\"confirmationName\":\"Board\"}"), 204);
+        poll(owner, "", current.getHeader("ETag"), 404);
+    }
+
+    @Test
+    void invalidatesTheBoardForCommentsAndWorkflowChangesOnlyWhenSaved() throws Exception {
+        var member = addMember();
+        var task = create(Map.of("title", "Task"));
+        var comments = path + "/tasks/" + task.get("id").asString() + "/comments";
+        var first = poll(member, "", null, 200);
+        var comment = request(owner, post(comments).contentType("application/json").content("{\"text\":\"Hi\"}"), 201);
+        var second = poll(member, "", first.getHeader("ETag"), 200);
+        assertThat(second.getHeader("X-Board-Version")).isEqualTo("2");
+        assertThat(second.getContentAsString()).isEqualTo(first.getContentAsString());
+        assertThat(request(member, get(comments), 200).at("/items/0")).isEqualTo(comment);
+        request(owner, patch(comments + "/" + comment.get("id").asString())
+                .contentType("application/json").content("{\"text\":\" Hi \"}"), 200);
+        poll(member, "", second.getHeader("ETag"), 304);
+        request(owner, post(path + "/workflow/columns").contentType("application/json")
+                .content("{\"name\":\"Release\"}"), 201);
+        var third = poll(member, "", second.getHeader("ETag"), 200);
+        assertThat(third.getHeader("X-Board-Version")).isEqualTo("3");
+        assertThat(third.getContentAsString()).contains("Release");
+    }
+
+    @Test
+    void refreshesPermissionsForTheSameRoleAndIgnoresRepeatedGrants() throws Exception {
+        var member = addMember();
+        var first = poll(member, "", null, 200);
+        var role = json.readTree(first.getContentAsByteArray()).at("/project/currentUserRole/id").asString();
+        var change = Map.of("action", "CREATE_TASK", "scopeType", "PROJECT", "scopeId", project);
+        var permissions = Map.of("tasks", Map.of("rules", List.of(change)));
+        var input = json.writeValueAsString(Map.of("permissions", permissions));
+        request(owner, patch(path + "/roles/" + role).contentType("application/json").content(input), 200);
+        var granted = poll(member, "", first.getHeader("ETag"), 200);
+        assertThat(granted.getHeader("X-Board-Version")).isEqualTo("1");
+        request(owner, patch(path + "/roles/" + role).contentType("application/json").content(input), 200);
+        poll(member, "", granted.getHeader("ETag"), 304);
+    }
+
+    private MockHttpServletResponse poll(UUID actor, String query, String tag, int status) throws Exception {
+        var auth = UsernamePasswordAuthenticationToken.authenticated(actor, null, List.of());
+        var request = get(URI.create(path + "/board" + query)).with(authentication(auth));
+        if (tag != null) {
+            request.header("If-None-Match", tag);
+        }
+        var response = mvc.perform(request).andReturn().getResponse();
+        assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(status);
+        return response;
+    }
+
     private UUID user() {
         var id = UUID.randomUUID();
         jdbc.update("INSERT INTO users (id, display_name) VALUES (?, 'Member')", id);
@@ -226,6 +332,6 @@ class TaskBoardApiTest extends PostgresTestSupport {
         var response = mvc.perform(request.with(authentication(auth)).with(csrf().asHeader())).andReturn().getResponse();
         var body = response.getContentAsString(StandardCharsets.UTF_8);
         assertThat(response.getStatus()).as(body).isEqualTo(status);
-        return json.readTree(body);
+        return body.isEmpty() ? null : json.readTree(body);
     }
 }

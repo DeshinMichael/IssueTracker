@@ -97,6 +97,7 @@ class InvitationApiTest extends PostgresTestSupport {
         assertThat(joined.get("currentUserRole").get("name").asString()).isEqualTo("Участник");
         request(guest, post(token + "/accept"), 409);
         assertThat(inbox()).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT board_version FROM projects WHERE id = ?", Long.class, project)).isEqualTo(1);
         assertJoined(1);
         assertThat(send(owner, Map.of("email", email(guest)), 409).get("code").asString())
                 .isEqualTo("MEMBER_ALREADY_EXISTS");

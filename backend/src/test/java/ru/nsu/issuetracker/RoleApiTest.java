@@ -94,6 +94,7 @@ class RoleApiTest extends PostgresTestSupport {
         assertThat(assign(admin, member, adminRole, 200).get("role").get("hasAllPermissions").asBoolean()).isTrue();
         assign(member, admin, memberRole, 200);
         assign(admin, admin, adminRole, 403);
+        assertThat(jdbc.queryForObject("SELECT board_version FROM projects WHERE id = ?", Long.class, project)).isEqualTo(2);
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM activity_events WHERE project_id = ? AND event_type = 'MEMBER_ROLE_CHANGED'
                 """, Long.class, project)).isEqualTo(2);
@@ -108,6 +109,7 @@ class RoleApiTest extends PostgresTestSupport {
         assertThat(role.get("isSystem").asBoolean()).isFalse();
         assertThat(role.get("hasAllPermissions").asBoolean()).isFalse();
         assertThat(roleOf(member).toString()).isEqualTo(role.get("id").asString());
+        assertThat(jdbc.queryForObject("SELECT board_version FROM projects WHERE id = ?", Long.class, project)).isEqualTo(1);
         assertThat(createRole(Map.of("name", "тестировщик"), 409).get("code").asString())
                 .isEqualTo("ROLE_NAME_ALREADY_EXISTS");
         createRole(Map.of("name", "Admin", "hasAllPermissions", true), 400);

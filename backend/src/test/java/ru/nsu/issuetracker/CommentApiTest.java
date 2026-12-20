@@ -217,6 +217,7 @@ class CommentApiTest extends PostgresTestSupport {
         } finally {
             jdbc.execute("ALTER TABLE activity_events DROP CONSTRAINT reject_comment_history");
         }
+        assertThat(jdbc.queryForObject("SELECT board_version FROM projects WHERE id = ?", Long.class, project)).isEqualTo(2);
         var page = request(owner, get(url), 200);
         assertThat(page.get("total").asInt()).isOne();
         assertThat(page.at("/items/0")).isEqualTo(original);
