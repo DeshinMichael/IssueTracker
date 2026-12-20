@@ -352,6 +352,23 @@ class WorkflowApiTest extends PostgresTestSupport {
     }
 
     @Test
+    void detectsChangedRestrictionsWhenBatchRestoresTheSameRoleList() throws Exception {
+        var edge = UUID.fromString(graph().at("/transitions/0/id").asString());
+        jdbc.update("INSERT INTO permission_rules VALUES (?, 'MOVE_TASK', 'TRANSITION', ?, ARRAY[?]::uuid[])",
+                memberRole, edge, member);
+        var before = graph();
+        var remove = operation("UPDATE_TRANSITION", Map.of("transitionId", edge, "allowedRoleIds", List.of()));
+        var restore = operation("UPDATE_TRANSITION", Map.of("transitionId", edge, "allowedRoleIds", List.of(memberRole)));
+        assertThat(batch(200, remove, restore)).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT cardinality(user_restrictions) FROM permission_rules WHERE role_id = ?",
+                Integer.class, memberRole)).isZero();
+        assertThat(workflowEvents()).isOne();
+        batch(200, remove, restore);
+        assertThat(workflowEvents()).isOne();
+        assertThat(jdbc.queryForObject("SELECT board_version FROM projects WHERE id = ?", Long.class, project)).isOne();
+    }
+
+    @Test
     void acceptsReplacementPathsAndRollsBackOnTheLastOperation() throws Exception {
         var initial = graph();
         var first = column(initial, 0);

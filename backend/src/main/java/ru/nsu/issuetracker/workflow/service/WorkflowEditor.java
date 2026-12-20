@@ -2,7 +2,9 @@ package ru.nsu.issuetracker.workflow.service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +16,7 @@ import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.api.ProjectContext;
+import ru.nsu.issuetracker.project.api.WorkflowPermissions;
 import ru.nsu.issuetracker.workflow.api.WorkflowBoard;
 import ru.nsu.issuetracker.workflow.api.WorkflowException;
 import ru.nsu.issuetracker.workflow.dto.WorkflowDetails;
@@ -31,13 +34,15 @@ public class WorkflowEditor {
     private final WorkflowService reader;
     private final ProjectAccess access;
     private final BoardRevision revisions;
+    private final WorkflowPermissions permissions;
     private final HistoryWriter history;
     private final ColumnEditor columns;
     private final TransitionEditor edges;
 
     WorkflowEditor(WorkflowRepository workflows, WorkflowTransitionRepository transitions,
             WorkflowService reader, ProjectAccess access, HistoryWriter history, ColumnEditor columns,
-            TransitionEditor edges, BoardRevision revisions) {
+            TransitionEditor edges, BoardRevision revisions, WorkflowPermissions permissions) {
+        this.permissions = permissions;
         this.edges = edges;
         this.workflows = workflows;
         this.transitions = transitions;
@@ -93,11 +98,20 @@ public class WorkflowEditor {
         if (!operations.isArray() || operations.isEmpty()) {
             throw WorkflowException.invalid("operations", "REQUIRED");
         }
+        var restrictions = permissions.transitionRestrictions(projectId);
         var references = new HashMap<String, UUID>();
         for (var node : operations) {
             apply(edit.workflow(), WorkflowOperation.parse(node, references), references);
         }
-        return finish(edit, edit.workflow().id());
+        var changes = new ArrayList<FieldChange>();
+        if (!restrictions.isEmpty()) {
+            var remaining = Set.copyOf(permissions.transitionRestrictions(projectId));
+            var removed = restrictions.stream().filter(rule -> !remaining.contains(rule)).toList();
+            if (!removed.isEmpty()) {
+                changes.add(history.change("transitionRestrictions", removed, List.of()));
+            }
+        }
+        return finish(edit, edit.workflow().id(), changes);
     }
 
     private void apply(Workflow workflow, WorkflowOperation operation, Map<String, UUID> references) {
@@ -165,6 +179,10 @@ public class WorkflowEditor {
     }
 
     private WorkflowDetails finish(Edit edit, UUID objectId) {
+        return finish(edit, objectId, new ArrayList<>());
+    }
+
+    private WorkflowDetails finish(Edit edit, UUID objectId, List<FieldChange> changes) {
         var workflow = edit.workflow();
         var graph = new WorkflowGraph(transitions.findOrderedByWorkflowId(workflow.id()));
         if (!graph.validReturns()) {
@@ -172,7 +190,6 @@ public class WorkflowEditor {
         }
         var before = edit.before();
         var after = reader.board(workflow.projectId());
-        var changes = new ArrayList<FieldChange>();
         if (!before.startColumnId().equals(after.startColumnId())) {
             columns.clearPreviousStart(workflow, before.startColumnId());
             changes.add(history.change("startColumnId", before.startColumnId(), after.startColumnId()));

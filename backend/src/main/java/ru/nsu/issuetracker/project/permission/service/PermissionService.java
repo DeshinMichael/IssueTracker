@@ -143,6 +143,11 @@ public class PermissionService implements WorkflowPermissions {
     }
 
     @Override
+    public List<TransitionRestriction> transitionRestrictions(UUID projectId) {
+        return rules.transitionRestrictions(projectId);
+    }
+
+    @Override
     public void setAllowedRoles(PermissionScope transition, Set<UUID> selected) {
         var project = transition.projectId();
         var permissions = rules.findByProject(project);
