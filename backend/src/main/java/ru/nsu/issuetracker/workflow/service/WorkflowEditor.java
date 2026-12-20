@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
 import ru.nsu.issuetracker.history.model.FieldChange;
+import ru.nsu.issuetracker.project.api.BoardRevision;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
@@ -29,18 +30,20 @@ public class WorkflowEditor {
     private final WorkflowTransitionRepository transitions;
     private final WorkflowService reader;
     private final ProjectAccess access;
+    private final BoardRevision revisions;
     private final HistoryWriter history;
     private final ColumnEditor columns;
     private final TransitionEditor edges;
 
     WorkflowEditor(WorkflowRepository workflows, WorkflowTransitionRepository transitions,
             WorkflowService reader, ProjectAccess access, HistoryWriter history, ColumnEditor columns,
-            TransitionEditor edges) {
+            TransitionEditor edges, BoardRevision revisions) {
         this.edges = edges;
         this.workflows = workflows;
         this.transitions = transitions;
         this.reader = reader;
         this.access = access;
+        this.revisions = revisions;
         this.history = history;
         this.columns = columns;
     }
@@ -182,6 +185,7 @@ public class WorkflowEditor {
         }
         if (!changes.isEmpty()) {
             var name = objectId.equals(workflow.id()) ? edit.projectName() : objectName(after, objectId);
+            revisions.advanceBoardVersion(workflow.projectId());
             history.record(EventType.WORKFLOW_UPDATED, workflow.projectId(), objectId,
                     name == null ? objectName(before, objectId) : name, null, changes);
         }
