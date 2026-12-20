@@ -348,6 +348,7 @@ class WorkflowApiTest extends PostgresTestSupport {
         assertThat(workflowEvents()).isOne();
         batch(200, operation("CONFIGURE_RETURN", Map.of("sourceId", source, "allowedRoleIds", List.of(memberRole))));
         assertThat(workflowEvents()).isOne();
+        assertThat(jdbc.queryForObject("SELECT board_version FROM projects WHERE id = ?", Long.class, project)).isEqualTo(1);
     }
 
     @Test
