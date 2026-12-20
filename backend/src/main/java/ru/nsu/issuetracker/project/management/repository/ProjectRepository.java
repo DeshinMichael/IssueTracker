@@ -3,13 +3,23 @@ package ru.nsu.issuetracker.project.management.repository;
 import java.util.UUID;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.Lock;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.project.api.BoardRevision;
 import ru.nsu.issuetracker.project.management.entity.Project;
 
-public interface ProjectRepository extends JpaRepository<Project, UUID> {
+public interface ProjectRepository extends JpaRepository<Project, UUID>, BoardRevision {
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying
+    @Query("update Project p set p.boardVersion = p.boardVersion + 1 where p.id = :projectId")
+    void advanceBoardVersion(@Param("projectId") UUID projectId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select p from Project p where p.id = :projectId and exists
