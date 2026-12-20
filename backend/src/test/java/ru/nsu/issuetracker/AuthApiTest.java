@@ -239,6 +239,49 @@ class AuthApiTest extends PostgresTestSupport {
                 400, "INVALID_REQUEST");
     }
 
+    @Test
+    void pollsChangesAcrossTwoSessionsAndRejectsAnExpiredSession() throws Exception {
+        var owner = new Browser();
+        var member = new Browser();
+        owner.register(email());
+        member.register(email());
+        owner.csrf();
+        var project = UUID.fromString(body(owner.post("/api/projects", Map.of("name", "Board"))).get("id").asString());
+        var user = UUID.fromString(body(member.get("/api/auth/me")).get("id").asString());
+        jdbc.update("""
+                INSERT INTO project_members (project_id, user_id, role_id)
+                SELECT project_id, ?, id FROM roles WHERE project_id = ? AND NOT has_all_permissions
+                """, user, project);
+        var path = "/api/projects/" + project;
+        var board = path + "/board";
+        var first = member.get(board);
+        assertThat(first.statusCode()).isEqualTo(200);
+        var tag = first.headers().firstValue("ETag").orElseThrow();
+        assertThat(tag).startsWith("W/\"");
+        assertThat(first.headers().firstValue("X-Board-Version")).contains("0");
+        assertThat(first.headers().firstValue("Cache-Control")).contains("private, no-cache");
+        var same = member.poll(board, tag);
+        assertThat(same.statusCode()).isEqualTo(304);
+        assertThat(same.body()).isEmpty();
+        assertThat(same.headers().firstValue("ETag")).contains(tag);
+        assertThat(same.headers().firstValue("X-Board-Version")).contains("0");
+        assertThat(same.headers().firstValue("Cache-Control")).contains("private, no-cache");
+
+        var task = owner.post(path + "/tasks", Map.of("title", "New task"));
+        assertThat(task.statusCode()).isEqualTo(201);
+        var changed = member.poll(board, tag);
+        assertThat(changed.statusCode()).isEqualTo(200);
+        assertThat(changed.headers().firstValue("X-Board-Version")).contains("1");
+        assertThat(body(changed).at("/tasks/0/title").asString()).isEqualTo("New task");
+        var next = changed.headers().firstValue("ETag").orElseThrow();
+        assertThat(next).isNotEqualTo(tag);
+        assertThat(member.poll(board, next).statusCode()).isEqualTo(304);
+
+        member.csrf();
+        assertThat(member.post("/api/auth/logout", Map.of()).statusCode()).isEqualTo(204);
+        assertError(member.poll(board, next), 401, "UNAUTHORIZED");
+    }
+
     private Map<String, String> registration(String email) {
         return Map.of("email", email, "name", "Name", "password", "Password123");
     }
@@ -287,6 +330,11 @@ class AuthApiTest extends PostgresTestSupport {
         HttpResponse<String> get(String path) throws Exception {
             return client.send(HttpRequest.newBuilder(url(path)).timeout(Duration.ofSeconds(15)).GET().build(),
                     HttpResponse.BodyHandlers.ofString());
+        }
+
+        HttpResponse<String> poll(String path, String tag) throws Exception {
+            return client.send(HttpRequest.newBuilder(url(path)).timeout(Duration.ofSeconds(15))
+                    .header("If-None-Match", tag).GET().build(), HttpResponse.BodyHandlers.ofString());
         }
 
         HttpResponse<String> post(String path, Object input) throws Exception {

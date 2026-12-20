@@ -1,7 +1,9 @@
 package ru.nsu.issuetracker.task.management.dto;
 
 import java.time.Instant;
+import java.util.Collections;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 
 public record TaskFilter(String search, Set<String> priorities, Set<UUID> assigneeIds, boolean unassigned,
@@ -9,9 +11,9 @@ public record TaskFilter(String search, Set<String> priorities, Set<UUID> assign
         SortBy sortBy, SortOrder sortOrder) {
 
     public TaskFilter {
-        priorities = Set.copyOf(priorities);
-        assigneeIds = Set.copyOf(assigneeIds);
-        tags = Set.copyOf(tags);
+        priorities = Collections.unmodifiableSortedSet(new TreeSet<>(priorities));
+        assigneeIds = Collections.unmodifiableSortedSet(new TreeSet<>(assigneeIds));
+        tags = Collections.unmodifiableSortedSet(new TreeSet<>(tags));
     }
 
     public enum TagMode { ANY, ALL }
