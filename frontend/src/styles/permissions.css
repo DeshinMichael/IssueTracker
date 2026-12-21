@@ -1,0 +1,387 @@
+.permission-heading,
+.permission-heading-actions,
+.permission-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.permission-heading {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.permission-heading .subtitle {
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+.permission-heading-actions {
+  justify-content: flex-end;
+}
+
+.permission-heading-actions > button,
+.permission-heading > button,
+.permission-summary-actions > button {
+  min-width: 130px;
+}
+
+.permission-tabs {
+  margin-top: 10px;
+  margin-bottom: 16px;
+}
+
+.permission-tabs button {
+  min-width: 122px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: white;
+  color: var(--muted);
+  text-align: left;
+}
+
+.permission-tabs button[aria-pressed='true'],
+.permission-tabs button:hover:not(:disabled) {
+  background: var(--tint);
+  color: var(--purple-dark);
+}
+
+.permission-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: clamp(16px, 2vw, 24px);
+  align-items: start;
+}
+
+.permission-panel {
+  min-width: 0;
+  padding: clamp(16px, 2vw, 24px);
+}
+
+.permission-panel h2 {
+  font-size: clamp(19px, 1.6vw, 23px);
+  overflow-wrap: anywhere;
+}
+
+.permission-panel .subtitle {
+  font-size: 14px;
+}
+
+.permission-field,
+.permission-rule > label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.permission-field {
+  width: min(100%, 275px);
+  color: var(--muted);
+}
+
+.permission-field > :is(input, select, textarea),
+.permission-rule select {
+  min-width: 0;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  color: #202336;
+  font: inherit;
+}
+
+.permission-field > textarea {
+  resize: vertical;
+}
+
+.permission-role-picker,
+.permission-scope,
+.permission-readonly {
+  margin-top: 20px;
+}
+
+.permission-group-picker {
+  margin-top: 16px;
+}
+
+.permission-scope h3 {
+  margin-bottom: 10px;
+  font-size: 16px;
+}
+
+.permission-checks {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.permission-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.permission-check input {
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--purple);
+}
+
+.permission-check small,
+.permission-role-table small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+}
+
+.permission-check input:disabled + span {
+  color: var(--muted);
+}
+
+.permission-role-card {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+}
+
+.permission-role-type {
+  max-width: 100%;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #f2ebff;
+  font-size: 13px;
+}
+
+.permission-note {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--tint);
+}
+
+.permission-note h3 {
+  margin-bottom: 4px;
+  font-size: 14px;
+}
+
+.permission-note p {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.permission-table-scroll {
+  margin-bottom: 24px;
+  overflow-x: auto;
+}
+
+.permission-role-table {
+  width: 100%;
+  min-width: 550px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.permission-role-table th,
+.permission-role-table td {
+  padding: 14px 16px;
+}
+
+.permission-role-table thead th {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.permission-role-table tbody tr {
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+
+.permission-role-table tbody th {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.permission-role-table :is(td, th):nth-child(2),
+.permission-role-table :is(td, th):last-child {
+  white-space: nowrap;
+}
+
+.permission-role-table small {
+  font-weight: 400;
+}
+
+.permission-link {
+  border: 0;
+  padding: 0;
+  color: var(--purple-dark);
+  background: transparent;
+}
+
+.permission-link:hover {
+  text-decoration: underline;
+}
+
+.permission-general {
+  display: grid;
+  gap: 24px;
+}
+
+.permission-general .permission-field {
+  width: 100%;
+  margin-top: 22px;
+}
+
+.permission-summary-actions {
+  margin-top: 16px;
+}
+
+.permission-danger h2 {
+  color: #c03d58;
+  margin-bottom: 12px;
+}
+
+.permission-danger button {
+  background: #fcebf0;
+  border-color: transparent;
+  color: #aa2441;
+}
+
+.permission-dialog {
+  width: min(360px, calc(100% - 28px));
+  padding: 22px;
+}
+
+.permission-dialog::backdrop {
+  background: rgb(32 35 54 / 72%);
+}
+
+.permission-dialog form {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.permission-dialog .permission-field {
+  width: 100%;
+}
+
+.permission-details {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.permission-details summary {
+  width: fit-content;
+  color: var(--purple-dark);
+  cursor: pointer;
+}
+
+.permission-feedback {
+  margin: 0 0 14px;
+}
+
+.permission-editor {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.permission-rule {
+  --permission-field-height: 36px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: flex-end;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px 12px;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+
+.permission-rule legend {
+  padding: 0 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.permission-members {
+  min-width: 0;
+  font-size: 13px;
+}
+
+.permission-rule select,
+.permission-members .member-picker-field {
+  height: var(--permission-field-height);
+  min-height: var(--permission-field-height);
+}
+
+.permission-members .member-picker {
+  gap: 5px;
+}
+
+.permission-members .member-picker-field {
+  padding: 0 9px;
+}
+
+.permission-members .member-picker-field input {
+  flex: 1 1 84px;
+  min-width: 0;
+  padding: 0;
+  color: inherit;
+}
+
+.permission-members .member-picker-chips {
+  max-height: calc(var(--permission-field-height) - 2px);
+  overflow-y: hidden;
+  padding: 0;
+  scrollbar-width: thin;
+}
+
+.permission-remove {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+@media (max-width: 900px) {
+  .permission-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 540px) {
+  .permission-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .permission-tabs button {
+    min-width: 0;
+    padding-inline: 8px;
+  }
+
+  .permission-heading-actions > button,
+  .permission-summary-actions > button {
+    min-width: 0;
+  }
+
+  .permission-rule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

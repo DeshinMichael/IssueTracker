@@ -1,0 +1,115 @@
+.member-picker {
+  display: grid;
+  gap: 6px;
+  position: relative;
+  min-width: 0;
+}
+
+.member-picker-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+}
+
+.member-picker-field:focus-within {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
+}
+
+.member-picker-field input {
+  flex: 1 0 124px;
+  width: auto;
+  min-width: 124px;
+  padding: 3px 4px;
+  border: 0;
+  outline: none;
+}
+
+.member-picker-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 3px;
+}
+
+.member-picker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  max-width: 210px;
+  padding: 3px 4px 3px 8px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--purple-dark);
+  font-size: 13px;
+}
+
+.member-picker-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member-picker-chip button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+}
+
+.member-picker-chip button:hover {
+  background: #e2defc;
+}
+
+.member-picker-dropdown {
+  position: absolute;
+  z-index: 3;
+  inset: calc(100% + 6px) 0 auto;
+  max-height: 180px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  box-shadow: 0 6px 20px rgb(26 33 55 / 12%);
+}
+
+.member-picker-dropdown ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.member-picker-dropdown li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.member-picker-dropdown li:hover,
+.member-picker-dropdown li[data-active='true'],
+.member-picker-dropdown li[aria-selected='true'] {
+  background: var(--tint);
+  color: var(--purple-dark);
+}
+
+.member-picker-dropdown p {
+  padding: 7px 8px;
+}
