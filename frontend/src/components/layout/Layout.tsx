@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { Link, useLocation } from 'react-router-dom'
-import { ChevronRight, Columns3 } from 'lucide-react'
+import { Link, useLocation, useParams } from 'react-router-dom'
+import { ChevronRight, Columns3, History, Settings } from 'lucide-react'
 import type { Project } from '../../api/projects'
 
 import { Sidebar } from './Sidebar'
@@ -15,6 +15,7 @@ export function Layout({
   project?: Project
 }) {
   const { pathname } = useLocation()
+  const { id: projectId } = useParams()
   return (
     <div className="app">
       <header className="topbar">
@@ -24,12 +25,37 @@ export function Layout({
           </span>
           IssueTracker
         </Link>
-        <div className="top-path">
-          Рабочее пространство <span>/</span> <strong>{page}</strong>
-        </div>
+        {projectId ? (
+          <div
+            className="project-header-actions"
+            role="group"
+            aria-label="Действия проекта"
+          >
+            <button
+              type="button"
+              aria-label="Журнал событий"
+              title="Журнал событий"
+              disabled
+            >
+              <History size={17} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-label="Настройки проекта"
+              title="Настройки проекта"
+              disabled
+            >
+              <Settings size={17} aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
+          <div className="top-path">
+            Рабочее пространство <span>/</span> <strong>{page}</strong>
+          </div>
+        )}
         <SessionControls />
       </header>
-      <Sidebar />
+      <Sidebar projectId={projectId} projectName={project?.name} />
 
       <main>
         <div className="content">

@@ -14,15 +14,40 @@ import {
 import { boardPath } from '../../app/paths'
 import { workspaceRouteId, type requireSession } from '../../app/session'
 import { useWorkspaceProjects } from '../../app/workspaceProjects'
+import { ProjectSidebar } from './ProjectSidebar'
 
-export function Sidebar() {
-  const { pathname } = useLocation()
+export function Sidebar({
+  projectId,
+  projectName,
+}: {
+  projectId?: string
+  projectName?: string
+}) {
   const user = useRouteLoaderData<typeof requireSession>(workspaceRouteId)
   const name = user?.name.trim() || 'Пользователь'
+  return (
+    <aside className="sidebar">
+      {projectId ? (
+        <ProjectSidebar projectId={projectId} projectName={projectName} />
+      ) : (
+        <WorkspaceNavigation />
+      )}
+      <div className="profile">
+        <span className="avatar" aria-hidden="true">
+          <UserRound size={16} />
+        </span>
+        <b>{name}</b>
+      </div>
+    </aside>
+  )
+}
+
+function WorkspaceNavigation() {
+  const { pathname } = useLocation()
   const { result, retry } = useWorkspaceProjects()
   const projects = result?.projects
   return (
-    <aside className="sidebar">
+    <>
       <p className="side-label">Рабочее пространство</p>
       <nav aria-label="Рабочее пространство">
         <Link className={pathname === '/' ? 'active' : ''} to="/">
@@ -85,15 +110,6 @@ export function Sidebar() {
           </>
         )}
       </div>
-      <div className="profile">
-        <span className="avatar" aria-hidden="true">
-          <UserRound size={16} />
-        </span>
-        <div>
-          <b>{name}</b>
-          <small>Личное пространство</small>
-        </div>
-      </div>
-    </aside>
+    </>
   )
 }

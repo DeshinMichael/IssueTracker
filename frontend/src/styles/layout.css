@@ -67,6 +67,24 @@
 .session-controls .secondary {
   padding: 5px 10px;
 }
+.project-header-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.project-header-actions + .session-controls {
+  margin-left: 0;
+}
+.project-header-actions button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+}
 .session-control-error {
   position: absolute;
   top: 100%;
@@ -154,8 +172,7 @@
   font-size: 11px;
   margin: 8px 0;
 }
-.side-empty p,
-.profile small {
+.side-empty p {
   color: var(--muted);
 }
 .side-empty a,
@@ -174,13 +191,52 @@
   gap: 10px;
   align-items: center;
 }
-.profile b,
-.profile small {
-  display: block;
-  font-size: 11px;
-}
 .profile b {
+  font-size: 11px;
   overflow-wrap: anywhere;
+}
+.project-sidebar {
+  min-height: 0;
+  overflow: auto;
+  margin-bottom: 12px;
+}
+.project-sidebar-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #f8f9fc;
+  font-size: 12px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.project-sidebar-name svg {
+  flex: none;
+  color: var(--purple-dark);
+}
+.project-sidebar nav {
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.project-sidebar-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: left;
+}
+.project-sidebar-item svg {
+  flex: none;
 }
 main {
   min-width: 0;
@@ -221,6 +277,7 @@ main {
   }
   .topbar {
     height: 50px;
+    gap: 8px;
   }
   .brand {
     flex-basis: auto;
@@ -241,6 +298,19 @@ main {
   }
   .sidebar nav .mobile-create {
     display: flex;
+  }
+  .project-sidebar {
+    margin-bottom: 0;
+  }
+  .project-sidebar-name,
+  .project-sidebar .project-sidebar-item,
+  .project-sidebar .project-sidebar-quick {
+    display: none;
+  }
+  .project-sidebar .project-sidebar-nav {
+    margin: 0;
+    padding: 0;
+    border: 0;
   }
   main {
     padding: 20px 14px;
