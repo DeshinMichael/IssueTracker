@@ -1,4 +1,9 @@
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import {
+  Link,
+  NavLink,
+  useLocation,
+  useRouteLoaderData,
+} from 'react-router-dom'
 import {
   LayoutGrid,
   FolderClosed,
@@ -7,10 +12,13 @@ import {
   UserRound,
 } from 'lucide-react'
 import { boardPath } from '../../app/paths'
+import { workspaceRouteId, type requireSession } from '../../app/session'
 import { useWorkspaceProjects } from '../../app/workspaceProjects'
 
 export function Sidebar() {
   const { pathname } = useLocation()
+  const user = useRouteLoaderData<typeof requireSession>(workspaceRouteId)
+  const name = user?.name.trim() || 'Пользователь'
   const { result, retry } = useWorkspaceProjects()
   const projects = result?.projects
   return (
@@ -78,11 +86,11 @@ export function Sidebar() {
         )}
       </div>
       <div className="profile">
-        <span className="avatar mint">
+        <span className="avatar" aria-hidden="true">
           <UserRound size={16} />
         </span>
         <div>
-          <b>Пользователь</b>
+          <b>{name}</b>
           <small>Личное пространство</small>
         </div>
       </div>

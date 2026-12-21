@@ -1,7 +1,8 @@
 .app {
+  --sidebar-width: 240px;
   display: grid;
   height: 100dvh;
-  grid-template: 56px minmax(0, 1fr) / 194px minmax(0, 1fr);
+  grid-template: 64px minmax(0, 1fr) / var(--sidebar-width) minmax(0, 1fr);
 }
 .topbar {
   grid-column: 1 / -1;
@@ -16,7 +17,7 @@
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  width: 176px;
+  flex: 0 0 calc(var(--sidebar-width) - 16px);
   font-size: 16px;
   font-weight: 750;
   letter-spacing: -0.04em;
@@ -53,7 +54,8 @@
   height: 30px;
   border-radius: 50%;
   color: #423e60;
-  background: #e7e1ff;
+  background: #e1f2ef;
+  flex-shrink: 0;
 }
 .session-controls {
   position: relative;
@@ -76,9 +78,6 @@
   border: 1px solid var(--line);
   border-radius: 7px;
 }
-.avatar.mint {
-  background: #e1f2ef;
-}
 .sidebar {
   background: white;
   border-right: 1px solid var(--line);
@@ -86,6 +85,7 @@
   flex-direction: column;
   padding: 28px 10px 16px;
   min-width: 0;
+  min-height: 0;
 }
 .side-label {
   text-transform: uppercase;
@@ -115,9 +115,6 @@
 .sidebar a:hover {
   background: var(--tint);
   color: var(--purple-dark);
-}
-.sidebar {
-  min-height: 0;
 }
 .sidebar nav .mobile-create {
   display: none;
@@ -182,6 +179,9 @@
   display: block;
   font-size: 11px;
 }
+.profile b {
+  overflow-wrap: anywhere;
+}
 main {
   min-width: 0;
   overflow: auto;
@@ -209,7 +209,7 @@ main {
 }
 @media (max-width: 950px) {
   .app {
-    grid-template-columns: 165px minmax(0, 1fr);
+    --sidebar-width: 184px;
   }
   main {
     padding: 24px 18px;
@@ -221,6 +221,9 @@ main {
   }
   .topbar {
     height: 50px;
+  }
+  .brand {
+    flex-basis: auto;
   }
   .top-path,
   .side-boards,
