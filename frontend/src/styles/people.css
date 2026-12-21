@@ -1,0 +1,381 @@
+.people-heading,
+.people-heading-actions,
+.people-section-heading,
+.people-inline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.people-heading,
+.people-section-heading {
+  justify-content: space-between;
+}
+
+.people-heading {
+  padding-bottom: 18px;
+}
+
+.people-heading-actions {
+  justify-content: flex-end;
+}
+
+.people-heading-actions .primary {
+  min-width: 150px;
+}
+
+.people-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+
+.people-tabs button {
+  min-width: 144px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: white;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: left;
+}
+
+.people-tabs button[aria-pressed='true'] {
+  color: var(--purple-dark);
+  background: var(--tint);
+}
+
+.people-feedback {
+  margin-bottom: 16px;
+}
+
+.people-table-wrap {
+  overflow-x: auto;
+}
+
+.people-table {
+  width: 100%;
+  min-width: 510px;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+
+.people-table thead th {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.people-table thead th:first-child {
+  width: 34%;
+}
+
+.people-table thead th:nth-child(2) {
+  width: 24%;
+}
+
+.people-table thead th:nth-child(3) {
+  width: 23%;
+}
+
+.people-table th,
+.people-table td {
+  padding: 13px 18px;
+  white-space: nowrap;
+}
+
+.people-table tbody tr {
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+
+.people-table tbody th {
+  font-weight: 400;
+}
+
+.people-email {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+}
+
+.people-text-action {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--purple-dark);
+  text-align: left;
+}
+
+.people-text-action:hover {
+  text-decoration: underline;
+}
+
+.people-sent {
+  margin-top: 28px;
+}
+
+.people-sent h2 {
+  margin-bottom: 10px;
+  font-size: 16px;
+}
+
+.people-sent-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 10px 16px;
+  width: 100%;
+}
+
+.people-sent-row > strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.people-panel {
+  padding: 18px;
+}
+
+.people-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.people-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+
+.people-list li:first-child {
+  padding-top: 0;
+}
+
+.people-section-heading + .people-list {
+  margin-top: 18px;
+}
+
+.people-list li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.people-list p {
+  margin: 4px 0 0;
+}
+
+.people-invitation-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: min(170px, 100%);
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #eff1f7;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.people-invitation-status::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.people-invitation-status[data-status='PENDING'] {
+  background: #fff3dd;
+  color: #885710;
+}
+
+.people-invitation-status[data-status='ACCEPTED'] {
+  background: #e6f4ec;
+  color: #126344;
+}
+
+.people-invitation-status[data-status='DECLINED'],
+.people-invitation-status[data-status='REVOKED'] {
+  background: #fcecef;
+  color: #aa2441;
+}
+
+.people-dialog {
+  width: min-content;
+  min-width: min(322px, calc(100% - 28px));
+  max-width: calc(100% - 28px);
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: 22px;
+  color: inherit;
+}
+
+.people-dialog::backdrop {
+  background: rgb(26 30 47 / 72%);
+}
+
+.people-dialog header p {
+  margin-top: 8px;
+}
+
+.people-dialog p.muted {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.people-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.people-form label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.people-form input,
+.people-form textarea,
+.people-form select {
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: white;
+  color: #202336;
+  font: inherit;
+}
+
+.people-form input[aria-invalid='true'] {
+  border-color: #c53755;
+}
+
+.people-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.people-dialog-actions button {
+  min-width: min(152px, 100%);
+}
+
+.people-dialog .people-dialog-actions {
+  justify-content: flex-start;
+  margin-top: 4px;
+}
+
+.people-dialog .people-dialog-actions button {
+  min-width: min(134px, 100%);
+}
+
+.people-dialog[data-mode='create-role'] .people-dialog-actions button {
+  flex: 1 1 134px;
+}
+
+.incoming-invitations {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.invitation-preview {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 22px;
+  background: #f5f6fa;
+}
+
+.invitation-preview > div {
+  width: min(100%, 480px);
+}
+
+.invitation-card {
+  padding: 22px;
+  overflow-wrap: anywhere;
+}
+
+.invitation-card h2 {
+  margin: 24px 0 8px;
+  font-size: clamp(22px, 2.4vw, 29px);
+  line-height: 1.2;
+}
+
+.invitation-card-badge,
+.invitation-card-role {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--purple-dark);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.invitation-card-role {
+  background: #f2ecfc;
+  color: inherit;
+}
+
+.invitation-card dl {
+  margin: 24px 0 14px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.invitation-card dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.invitation-card dd {
+  margin: 8px 0 0;
+}
+
+.invitation-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 30px;
+}
+
+.invitation-card-actions .people-dialog-actions {
+  margin-top: 0;
+}
+
+.invitation-card-actions .error {
+  width: 100%;
+}
+
+@media (max-width: 600px) {
+  .people-sent-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .people-heading-actions {
+    justify-content: flex-start;
+  }
+}
