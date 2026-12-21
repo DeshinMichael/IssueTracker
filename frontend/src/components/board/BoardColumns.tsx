@@ -20,13 +20,18 @@ export function BoardColumns({
   pending: PendingTaskMove | null
   onMove: (task: TaskCardData, targetId: string) => void
 }) {
-  const [draggedId, setDraggedId] = useState<string | null>(null)
-  const dragged = board.tasks.find((task) => task.id === draggedId)
-  const visibleTasks = pending
-    ? board.tasks
-        .filter((task) => task.id !== pending.task.id)
-        .concat({ ...pending.task, columnId: pending.targetId })
-    : board.tasks
+  const [dragStart, setDragStart] = useState<Pick<
+    TaskCardData,
+    'id' | 'columnId'
+  > | null>(null)
+  const dragged = board.tasks.find(
+    (task) => task.id === dragStart?.id && task.columnId === dragStart.columnId,
+  )
+  const visibleTasks = board.tasks.map((task) =>
+    pending?.task.id === task.id && pending.task.columnId === task.columnId
+      ? { ...task, columnId: pending.targetId }
+      : task,
+  )
 
   return (
     <div className="board">
@@ -54,7 +59,7 @@ export function BoardColumns({
             onDrop={(event) => {
               if (!dragged) return
               event.preventDefault()
-              setDraggedId(null)
+              setDragStart(null)
               if (drop === 'allowed' && !pending) onMove(dragged, column.id)
             }}
           >
@@ -72,7 +77,13 @@ export function BoardColumns({
                   busy={Boolean(pending)}
                   pending={pending?.task.id === task.id}
                   onMove={(targetId) => onMove(task, targetId)}
-                  onDrag={(dragging) => setDraggedId(dragging ? task.id : null)}
+                  onDrag={(dragging) =>
+                    setDragStart(
+                      dragging
+                        ? { id: task.id, columnId: task.columnId }
+                        : null,
+                    )
+                  }
                   key={task.id}
                 />
               ))}

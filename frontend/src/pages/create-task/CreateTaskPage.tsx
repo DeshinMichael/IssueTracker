@@ -10,7 +10,7 @@ export function CreateTaskPage() {
   if (!id) throw new Response(null, { status: 404 })
 
   return (
-    <BoardContent projectId={id}>
+    <BoardContent key={id} projectId={id}>
       {(board) => {
         const assignees = new Map<string, Assignee>()
         if (currentUser) assignees.set(currentUser.id, currentUser)
@@ -18,7 +18,10 @@ export function CreateTaskPage() {
           for (const person of task.assignees) assignees.set(person.id, person)
         }
         return (
-          <TaskFormDialog projectId={id} assignees={[...assignees.values()]} />
+          <TaskFormDialog
+            projectId={id}
+            initialAssignees={[...assignees.values()]}
+          />
         )
       }}
     </BoardContent>

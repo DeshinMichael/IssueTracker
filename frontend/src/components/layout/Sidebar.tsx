@@ -7,13 +7,15 @@ import {
 import {
   LayoutGrid,
   FolderClosed,
+  Inbox,
   Columns3,
   Plus,
   UserRound,
 } from 'lucide-react'
-import { boardPath } from '../../app/paths'
+import { boardPath, invitationsPath } from '../../app/paths'
 import { workspaceRouteId, type requireSession } from '../../app/session'
 import { useWorkspaceProjects } from '../../app/workspaceProjects'
+import { features } from '../../app/features'
 import { ProjectSidebar } from './ProjectSidebar'
 
 export function Sidebar({
@@ -62,6 +64,12 @@ function WorkspaceNavigation() {
           Мои проекты
           {projects && <span className="count">{projects.length}</span>}
         </Link>
+        {features.some(({ invitationLink }) => invitationLink) && (
+          <NavLink end to={invitationsPath}>
+            <Inbox aria-hidden="true" />
+            Приглашения
+          </NavLink>
+        )}
         <Link className="mobile-create" to="/projects/new">
           <Plus />
           Новая доска

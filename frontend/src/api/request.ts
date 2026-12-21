@@ -37,18 +37,33 @@ export async function requestJson(
   expectedStatus = 200,
   messages: ErrorMessages = {},
 ): Promise<unknown> {
-  let response: Response
+  const response = await requestResponse(url, options, messages)
+  return readResponse(response, options.signal, expectedStatus, messages)
+}
+
+export async function requestResponse(
+  url: string,
+  options: RequestInit,
+  messages: ErrorMessages = {},
+) {
   try {
-    response = await fetch(url, options)
+    return await fetch(url, options)
   } catch (error) {
     if (options.signal?.aborted) throw error
     throw new ApiError(messages.network ?? 'Не удалось связаться с сервером.')
   }
+}
 
+export async function readResponse(
+  response: Response,
+  signal: AbortSignal | null | undefined,
+  expectedStatus: number,
+  messages: ErrorMessages = {},
+): Promise<unknown> {
   if (response.status === 204 && expectedStatus === 204) return null
 
   const data: unknown = await response.json().catch((error: unknown) => {
-    if (options.signal?.aborted) throw error
+    if (signal?.aborted) throw error
     return null
   })
   if (response.status === expectedStatus && data !== null) return data

@@ -75,7 +75,7 @@
 .project-header-actions + .session-controls {
   margin-left: 0;
 }
-.project-header-actions button {
+.project-header-actions :is(button, a) {
   display: grid;
   place-items: center;
   width: 32px;
@@ -315,4 +315,51 @@ main {
   main {
     padding: 20px 14px;
   }
+}
+.project-header-actions a:hover {
+  background: var(--tint);
+  color: var(--purple-dark);
+}
+.project-member-list {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.project-member-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+.project-member-list li + li {
+  border-top: 1px solid var(--line);
+}
+.member-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.task-activity {
+  margin-top: 20px;
+}
+.task-activity-switch {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.task-activity-switch button {
+  background: transparent;
+  padding: 8px 12px;
+  color: var(--muted);
+  border: none;
+  border-radius: 7px;
+  font-weight: 600;
+}
+.task-activity-switch button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--purple-dark);
 }

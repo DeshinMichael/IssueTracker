@@ -2,6 +2,12 @@ import type { ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ChevronRight, Columns3, History, Settings } from 'lucide-react'
 import type { Project } from '../../api/projects'
+import { features } from '../../app/features'
+import {
+  permissionsPath,
+  projectHistoryPath,
+  projectSettingsPath,
+} from '../../app/paths'
 
 import { Sidebar } from './Sidebar'
 import { SessionControls } from './SessionControls'
@@ -16,6 +22,12 @@ export function Layout({
 }) {
   const { pathname } = useLocation()
   const { id: projectId } = useParams()
+  const projectLinks = features.flatMap(
+    ({ projectLinks }) => projectLinks ?? [],
+  )
+  const settings =
+    projectLinks.find(({ path }) => path === projectSettingsPath) ??
+    projectLinks.find(({ path }) => path === permissionsPath)
   return (
     <div className="app">
       <header className="topbar">
@@ -31,22 +43,24 @@ export function Layout({
             role="group"
             aria-label="Действия проекта"
           >
-            <button
-              type="button"
-              aria-label="Журнал событий"
-              title="Журнал событий"
-              disabled
-            >
-              <History size={17} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              aria-label="Настройки проекта"
-              title="Настройки проекта"
-              disabled
-            >
-              <Settings size={17} aria-hidden="true" />
-            </button>
+            {projectLinks.some(({ path }) => path === projectHistoryPath) && (
+              <Link
+                to={projectHistoryPath(projectId)}
+                aria-label="Журнал событий"
+                title="Журнал событий"
+              >
+                <History size={17} aria-hidden="true" />
+              </Link>
+            )}
+            {settings && (
+              <Link
+                to={settings.path(projectId)}
+                aria-label={settings.label}
+                title={settings.label}
+              >
+                <Settings size={17} aria-hidden="true" />
+              </Link>
+            )}
           </div>
         ) : (
           <div className="top-path">

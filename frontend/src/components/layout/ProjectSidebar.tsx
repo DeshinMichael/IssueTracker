@@ -1,23 +1,9 @@
-import { Link } from 'react-router-dom'
-import {
-  Check,
-  Clock,
-  Columns3,
-  Eye,
-  GitFork,
-  History,
-  Settings,
-  Users,
-} from 'lucide-react'
-import { boardPath, projectsPath } from '../../app/paths'
+import { Link, NavLink, useMatch } from 'react-router-dom'
+import { Check, Clock, Columns3, Eye, Users } from 'lucide-react'
+import { boardPath, membersPath, projectsPath } from '../../app/paths'
 import { useWorkspaceProjects } from '../../app/workspaceProjects'
 
-const projectSections = [
-  { label: 'Граф переходов', Icon: GitFork },
-  { label: 'Участники', Icon: Users },
-  { label: 'Журнал событий', Icon: History },
-  { label: 'Настройки проекта', Icon: Settings },
-]
+import { features } from '../../app/features'
 
 const quickLinks = [
   { label: 'Мои задачи', Icon: Check },
@@ -33,6 +19,11 @@ export function ProjectSidebar({
   projectName?: string
 }) {
   const { result } = useWorkspaceProjects()
+  const taskPage = useMatch('/projects/:id/tasks/*')
+  const projectSections = [
+    { label: 'Участники', icon: Users, path: membersPath, order: 20 },
+    ...features.flatMap(({ projectLinks }) => projectLinks ?? []),
+  ].sort((a, b) => a.order - b.order)
   const name =
     projectName ?? result?.projects?.find(({ id }) => id === projectId)?.name
 
@@ -45,20 +36,19 @@ export function ProjectSidebar({
       </p>
       <nav className="project-sidebar-nav" aria-label="Навигация по проекту">
         <p className="side-label">Навигация</p>
-        <Link className="active" to={boardPath(projectId)}>
+        <NavLink
+          end
+          className={taskPage ? 'active' : undefined}
+          to={boardPath(projectId)}
+        >
           <Columns3 aria-hidden="true" />
           Доска задач
-        </Link>
-        {projectSections.map(({ label, Icon }) => (
-          <button
-            key={label}
-            type="button"
-            className="project-sidebar-item"
-            disabled
-          >
+        </NavLink>
+        {projectSections.map(({ label, icon: Icon, path }) => (
+          <NavLink key={label} to={path(projectId)}>
             <Icon size={16} aria-hidden="true" />
             {label}
-          </button>
+          </NavLink>
         ))}
         <Link className="project-sidebar-all" to={projectsPath}>
           Все проекты

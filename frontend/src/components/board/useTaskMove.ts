@@ -23,7 +23,7 @@ function moveError(error: unknown) {
   }
 }
 
-export function useTaskMove(reloadBoard: () => void) {
+export function useTaskMove(reloadBoard: (updatedTask?: TaskCardData) => void) {
   const [pending, setPending] = useState<PendingTaskMove | null>(null)
   const [error, setError] = useState('')
   const request = useRef<AbortController | null>(null)
@@ -37,13 +37,19 @@ export function useTaskMove(reloadBoard: () => void) {
     request.current = controller
     setError('')
     setPending({ task, targetId })
+    let updatedTask: TaskCardData | undefined
     try {
-      await moveTask(board.project.id, task, targetId, controller.signal)
+      updatedTask = await moveTask(
+        board.project.id,
+        task,
+        targetId,
+        controller.signal,
+      )
     } catch (error) {
       if (!controller.signal.aborted) setError(moveError(error))
     } finally {
       if (!controller.signal.aborted) {
-        reloadBoard()
+        reloadBoard(updatedTask)
         setPending(null)
         request.current = null
       }

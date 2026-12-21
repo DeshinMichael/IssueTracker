@@ -22,7 +22,22 @@ import { requireSession, workspaceRouteId } from './session'
 import { Workspace } from './Workspace'
 import { projectsLoader, projectsResourcePath } from './workspaceProjects'
 
+import { features } from './features'
+import {
+  ProjectMembers,
+  membersLoader,
+} from '../pages/project-members/ProjectMembers'
+
+const membersFeature = features.find(({ members }) => members)?.members
+const taskFeature = features.find(({ taskDetails }) => taskDetails)?.taskDetails
+const MembersPage = membersFeature?.Page ?? ProjectMembers
+const TaskPage = taskFeature?.Page ?? TaskDetailsPage
+const MembersProvider = features.find(
+  ({ MembersProvider }) => MembersProvider,
+)?.MembersProvider
+
 export const router = createBrowserRouter([
+  ...features.flatMap(({ publicRoutes }) => publicRoutes ?? []),
   { path: loginPath, element: <LoginPage />, action: loginAction },
   { path: registerPath, element: <RegisterPage />, action: registerAction },
   { path: logoutPath, action: logoutAction },
@@ -47,6 +62,19 @@ export const router = createBrowserRouter([
       },
       { path: '/projects/:id/board', element: <BoardPage /> },
       {
+        path: '/projects/:id/members',
+        element: MembersProvider ? (
+          <MembersProvider>
+            <MembersPage />
+          </MembersProvider>
+        ) : (
+          <MembersPage />
+        ),
+        loader: membersFeature?.loader ?? membersLoader,
+        action: membersFeature?.action,
+      },
+      ...features.flatMap(({ routes }) => routes ?? []),
+      {
         path: '/projects/:id/tasks/new',
         element: <CreateTaskPage />,
         loader: createTaskLoader,
@@ -54,8 +82,9 @@ export const router = createBrowserRouter([
       },
       {
         path: '/projects/:id/tasks/:taskId',
-        element: <TaskDetailsPage />,
-        loader: taskDetailsLoader,
+        element: <TaskPage />,
+        loader: taskFeature?.loader ?? taskDetailsLoader,
+        action: taskFeature?.action,
       },
       { path: '*', element: <Navigate to="/" replace /> },
     ],

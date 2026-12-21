@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Form,
   useActionData,
@@ -12,12 +12,13 @@ import type { createTaskAction } from './createTaskAction'
 
 export function TaskFormDialog({
   projectId,
-  assignees,
+  initialAssignees,
 }: {
   projectId: string
-  assignees: Assignee[]
+  initialAssignees: Assignee[]
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const [assignees] = useState(initialAssignees)
   const result = useActionData<typeof createTaskAction>()
   const fields = result?.fields
   const pending = useNavigation().state !== 'idle'

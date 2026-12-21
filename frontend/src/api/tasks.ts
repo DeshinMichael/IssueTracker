@@ -149,4 +149,5 @@ export async function moveTask(
   })
   if (!isTaskDetails(data) || data.id !== task.id)
     throw new ApiError('Не удалось подтвердить перенос.')
+  return data
 }
