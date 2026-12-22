@@ -435,6 +435,21 @@ class RoleApiTest extends PostgresTestSupport {
     }
 
     @Test
+    void onlyAdministratorsCanEditProjectSettings() throws Exception {
+        var body = "{\"name\":\"Updated\"}";
+        changeRules(admin, memberRole, Map.of("projectAndMembers",
+                group(rule("MANAGE_PROJECT_PERMISSIONS", "PROJECT", project))), 200);
+        var count = eventCount();
+        request(member, patch(path).contentType("application/json").content(body), 403);
+        request(user(), patch(path).contentType("application/json").content(body), 404);
+        assertThat(eventCount()).isEqualTo(count);
+        assertThat(request(admin, get(path + "/board"), 200).at("/project/name").asString()).isEqualTo("Project");
+        assign(admin, member, adminRole, 200);
+        var updated = request(member, patch(path).contentType("application/json").content(body), 200);
+        assertThat(updated.get("name").asString()).isEqualTo("Updated");
+    }
+
+    @Test
     void requiresAdminAndExactProjectNameBeforeDeletion() throws Exception {
         var correct = "{\"confirmationName\":\"Project\"}";
         request(member, delete(path).contentType("application/json").content(correct), 403);

@@ -14,7 +14,11 @@ public record ProjectSummary(UUID id, String name, String description,
     }
 
     public static ProjectSummary from(ProjectContext context) {
-        return new ProjectSummary(context.projectId(), context.projectName(), context.description(),
+        return from(context, context.projectName(), context.description());
+    }
+
+    public static ProjectSummary from(ProjectContext context, String name, String description) {
+        return new ProjectSummary(context.projectId(), name, description,
                 context.createdAt(), new UserRole(context.roleId(), context.roleName(), context.hasAllPermissions()));
     }
 

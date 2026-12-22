@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -303,6 +304,72 @@ class ProjectApiTest extends PostgresTestSupport {
                 .andReturn().getResponse().getContentAsString());
         assertThat(list.get("items").get(0)).isEqualTo(created);
         assertThat(board.get("project")).isEqualTo(created);
+    }
+
+    @Test
+    void updatesOnlyProvidedSettingsAndInvalidatesTheBoardOncePerChange() throws Exception {
+        var path = "/api/projects/" + createProject("Project");
+        var board = path + "/board";
+        var first = mvc.perform(get(board)).andExpect(status().isOk()).andReturn().getResponse();
+        var original = json.readTree(first.getContentAsString()).get("project");
+        mvc.perform(patch(path).contentType("application/json").content("{\"description\":\" Details \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Project"))
+                .andExpect(jsonPath("$.description").value("Details"));
+        var updated = mvc.perform(patch(path).contentType("application/json").content("{\"name\":\" New \"}"))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var summary = json.readTree(updated.getContentAsString());
+        assertThat(summary.get("name").asString()).isEqualTo("New");
+        assertThat(summary.get("description").asString()).isEqualTo("Details");
+        assertThat(summary.get("id")).isEqualTo(original.get("id"));
+        assertThat(summary.get("createdAt")).isEqualTo(original.get("createdAt"));
+        assertThat(summary.get("currentUserRole")).isEqualTo(original.get("currentUserRole"));
+        var refreshed = mvc.perform(get(board).header("If-None-Match", first.getHeader("ETag")))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(json.readTree(refreshed.getContentAsString()).get("project")).isEqualTo(summary);
+        assertThat(refreshed.getHeader("X-Board-Version")).isEqualTo("2");
+        mvc.perform(get("/api/projects")).andExpect(jsonPath("$.items[0].name").value("New"));
+        mvc.perform(patch(path).contentType("application/json").content(request(" New ", "Details")))
+                .andExpect(status().isOk());
+        mvc.perform(get(board).header("If-None-Match", refreshed.getHeader("ETag")))
+                .andExpect(status().isNotModified());
+        mvc.perform(delete(path).contentType("application/json").content("{\"confirmationName\":\"Project\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_CONFIRMATION"));
+        mvc.perform(delete(path).contentType("application/json").content("{\"confirmationName\":\"New\"}"))
+                .andExpect(status().isNoContent());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "\"   \""})
+    void clearsDescriptionWithoutRenamingTheProject(String value) throws Exception {
+        var id = createProject("Project");
+        var path = "/api/projects/" + id;
+        mvc.perform(patch(path).contentType("application/json").content(request("Updated", "Details")))
+                .andExpect(status().isOk());
+        mvc.perform(patch(path).contentType("application/json").content("{\"description\":" + value + "}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Updated"));
+        var saved = projects.findById(id).orElseThrow();
+        assertThat(saved.description()).isNull();
+        assertThat(saved.boardVersion()).isEqualTo(2);
+    }
+
+    @Test
+    void rejectsInvalidSettingsWithoutChangingTheProjectOrRevision() throws Exception {
+        var id = createProject("Original");
+        var path = "/api/projects/" + id;
+        for (var body : new String[]{"{}", request(null, "New"), request("  ", "New"),
+                request("😀".repeat(121), null), request("New", "😀".repeat(2001))}) {
+            mvc.perform(patch(path).contentType("application/json").content(body))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        }
+        for (var body : new String[]{"[]", "{\"name\":42}", "{\"description\":false}", "{\"ownerId\":null}"}) {
+            mvc.perform(patch(path).contentType("application/json").content(body))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        }
+        var saved = projects.findById(id).orElseThrow();
+        assertThat(saved.name()).isEqualTo("Original");
+        assertThat(saved.description()).isNull();
+        assertThat(saved.boardVersion()).isZero();
     }
 
     @Test

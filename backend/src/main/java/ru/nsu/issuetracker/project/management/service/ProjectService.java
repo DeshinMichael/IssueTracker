@@ -3,6 +3,7 @@ package ru.nsu.issuetracker.project.management.service;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -19,6 +20,7 @@ import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.management.dto.CreateProjectRequest;
 import ru.nsu.issuetracker.project.management.dto.ProjectList;
 import ru.nsu.issuetracker.project.management.dto.ProjectSummary;
+import ru.nsu.issuetracker.project.management.dto.UpdateProjectRequest;
 import ru.nsu.issuetracker.project.management.entity.Project;
 import ru.nsu.issuetracker.project.management.exception.InvalidConfirmationException;
 import ru.nsu.issuetracker.project.management.exception.ProjectValidationException;
@@ -79,6 +81,17 @@ public class ProjectService {
                 history.change("name", null, project.name()),
                 history.change("description", null, project.description())));
         return ProjectSummary.from(project, role);
+    }
+
+    @Transactional
+    public ProjectSummary update(UUID projectId, UpdateProjectRequest request) {
+        var context = access.lockForChange(projectId, ProjectAction.UPDATE_PROJECT, PermissionScope.project(projectId));
+        var input = request.normalized(context);
+        if (!context.projectName().equals(input.name()) || !Objects.equals(context.description(), input.description())) {
+            projects.getReferenceById(projectId).update(input.name(), input.description());
+            projects.advanceBoardVersion(projectId);
+        }
+        return ProjectSummary.from(context, input.name(), input.description());
     }
 
     @Transactional

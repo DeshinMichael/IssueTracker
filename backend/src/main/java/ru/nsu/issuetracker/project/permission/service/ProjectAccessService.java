@@ -60,7 +60,7 @@ public class ProjectAccessService implements ProjectAccess {
             throw new AccessDeniedException("Invalid scope");
         }
         if (!basicAccess && !access.role().hasAllPermissions()
-                && (action == ProjectAction.DELETE_PROJECT || !new PermissionMatrix(rules.findByRole(access.role().id()))
+                && (action.group() == null || !new PermissionMatrix(rules.findByRole(access.role().id()))
                         .allows(action, scope, currentUser.id()))) {
             throw new AccessDeniedException("Action is not granted");
         }

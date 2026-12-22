@@ -1,7 +1,7 @@
 package ru.nsu.issuetracker.project.api;
 
 public enum ProjectAction {
-    VIEW_BOARD, VIEW_TASK, VIEW_ROLES, VIEW_MEMBERS, DELETE_PROJECT,
+    VIEW_BOARD, VIEW_TASK, VIEW_ROLES, VIEW_MEMBERS, UPDATE_PROJECT, DELETE_PROJECT,
     CREATE_ROLE("projectAndMembers"), INVITE_MEMBER("projectAndMembers"), REMOVE_MEMBER("projectAndMembers"),
     CONFIGURE_WORKFLOW("projectAndMembers"), MANAGE_PROJECT_PERMISSIONS("projectAndMembers"),
     MANAGE_COLUMN_PERMISSIONS("projectAndMembers"), MANAGE_COMMENT_PERMISSIONS("projectAndMembers"),

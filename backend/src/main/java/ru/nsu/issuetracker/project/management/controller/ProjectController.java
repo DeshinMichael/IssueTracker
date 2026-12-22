@@ -6,6 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -17,6 +18,7 @@ import ru.nsu.issuetracker.history.api.HistoryResponse;
 import ru.nsu.issuetracker.project.management.dto.CreateProjectRequest;
 import ru.nsu.issuetracker.project.management.dto.ProjectList;
 import ru.nsu.issuetracker.project.management.dto.ProjectSummary;
+import ru.nsu.issuetracker.project.management.dto.UpdateProjectRequest;
 import ru.nsu.issuetracker.project.management.service.ProjectService;
 
 @RestController
@@ -32,6 +34,11 @@ public class ProjectController {
     public ResponseEntity<ProjectSummary> create(@RequestBody CreateProjectRequest request) {
         var project = service.create(request);
         return ResponseEntity.created(URI.create("/api/projects/" + project.id() + "/board")).body(project);
+    }
+
+    @PatchMapping("/{projectId}")
+    public ProjectSummary update(@PathVariable UUID projectId, @RequestBody UpdateProjectRequest request) {
+        return service.update(projectId, request);
     }
 
     @GetMapping("/{projectId}/history")

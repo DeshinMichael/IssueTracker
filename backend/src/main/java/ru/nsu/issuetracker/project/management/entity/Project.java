@@ -34,6 +34,11 @@ public class Project {
         this.createdAt = createdAt;
     }
 
+    public void update(String name, String description) {
+        this.name = name;
+        this.description = description;
+    }
+
     public UUID id() {
         return id;
     }
