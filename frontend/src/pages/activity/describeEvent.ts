@@ -4,6 +4,7 @@ import { isTaskPriority, taskPriorities } from '../../api/tasks'
 
 export const eventLabels: Record<string, string> = {
   PROJECT_CREATED: 'Создан проект',
+  PROJECT_UPDATED: 'Изменён проект',
   TASK_CREATED: 'Создана задача',
   TASK_UPDATED: 'Изменена задача',
   TASK_MOVED: 'Перемещена задача',

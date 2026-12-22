@@ -45,7 +45,7 @@ export function ProjectHistoryPage() {
     <ActivityLayout
       projectId={projectId}
       title="Журнал событий"
-      subtitle="Аудит изменений графа, участников, ролей и задач."
+      subtitle="Аудит изменений проекта, графа, участников, ролей и задач."
     >
       <ProjectHistory key={projectId} projectId={projectId} />
     </ActivityLayout>
@@ -223,7 +223,11 @@ function ProjectEvent({
     objectPath = taskPath(projectId, event.taskId)
   if (event.eventType.startsWith('MEMBER_') && memberIds.has(event.objectId))
     objectPath = membersPath(projectId)
-  if (event.eventType === 'PROJECT_CREATED') objectPath = boardPath(projectId)
+  if (
+    event.eventType === 'PROJECT_CREATED' ||
+    event.eventType === 'PROJECT_UPDATED'
+  )
+    objectPath = boardPath(projectId)
 
   return (
     <tr>
