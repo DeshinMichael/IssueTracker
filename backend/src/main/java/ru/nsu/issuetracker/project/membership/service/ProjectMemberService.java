@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Isolation;
@@ -90,10 +91,13 @@ public class ProjectMemberService implements ProjectMembers {
     @Transactional
     public void remove(UUID projectId, UUID userId) {
         var action = userId.equals(actor.id()) ? ProjectAction.VIEW_MEMBERS : ProjectAction.REMOVE_MEMBER;
-        access.lockForChange(projectId, action, PermissionScope.project(projectId));
+        var context = access.lockForChange(projectId, action, PermissionScope.project(projectId));
         var row = members.findMembers(projectId, Set.of(userId)).stream().findFirst()
                 .orElseThrow(() -> new ProjectRoleException(404, "MEMBER_NOT_FOUND", "Участник не найден"));
         if (row.role().hasAllPermissions()) {
+            if (!context.hasAllPermissions()) {
+                throw new AccessDeniedException("Administrator required");
+            }
             requireRemainingAdmin(projectId, 1);
         }
         assignments.unassignMember(projectId, userId);

@@ -405,6 +405,26 @@ class RoleApiTest extends PostgresTestSupport {
     }
 
     @Test
+    void delegatedRemovalDoesNotAllowRemovingAnAdministrator() throws Exception {
+        var secondAdmin = user();
+        var otherMember = user();
+        jdbc.update("INSERT INTO project_members VALUES (?, ?, ?)", project, secondAdmin, adminRole);
+        jdbc.update("INSERT INTO project_members VALUES (?, ?, ?)", project, otherMember, memberRole);
+        changeRules(admin, memberRole, Map.of("projectAndMembers",
+                group(rule("REMOVE_MEMBER", "PROJECT", project))), 200);
+        var count = eventCount();
+        var removeAdmin = path + "/members/" + secondAdmin;
+        assertThat(request(member, delete(removeAdmin), 403).get("code").asString()).isEqualTo("FORBIDDEN");
+        assertThat(roleOf(secondAdmin)).isEqualTo(adminRole);
+        assertThat(eventCount()).isEqualTo(count);
+        assertThat(jdbc.queryForObject("SELECT board_version FROM projects WHERE id = ?", Long.class, project)).isOne();
+
+        request(member, delete(path + "/members/" + otherMember), 204);
+        request(admin, delete(removeAdmin), 204);
+        request(member, delete(path + "/members/" + admin), 403);
+    }
+
+    @Test
     void allowsLeavingWithoutRemovalRightsButProtectsLastAdmin() throws Exception {
         var removeAdmin = path + "/members/" + admin;
         request(member, delete(removeAdmin), 403);
