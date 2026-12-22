@@ -1,3 +1,4 @@
+import '../../styles/workflow.css'
 import { useCallback } from 'react'
 import { Navigate, useLocation, useParams } from 'react-router-dom'
 import { getCurrentUser } from '../../api/auth'
