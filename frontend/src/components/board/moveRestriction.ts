@@ -7,11 +7,14 @@ export function moveRestriction(
   targetColumnId: string,
 ) {
   if (task.columnId === targetColumnId) return 'current'
-  if (board.project.currentUserRole?.hasAllPermissions === false)
-    return 'permission'
   const allowed = board.transitions.some(
     (edge) =>
       edge.sourceId === task.columnId && edge.targetId === targetColumnId,
   )
-  return allowed ? null : 'transition'
+  if (!allowed) return 'transition'
+  if (board.canMoveTask)
+    return board.canMoveTask(task, targetColumnId) ? null : 'permission'
+  return board.project.currentUserRole?.hasAllPermissions === false
+    ? 'permission'
+    : null
 }

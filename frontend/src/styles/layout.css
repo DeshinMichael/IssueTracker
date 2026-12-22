@@ -1,7 +1,8 @@
 .app {
+  --sidebar-width: 240px;
   display: grid;
   height: 100dvh;
-  grid-template: 56px minmax(0, 1fr) / 194px minmax(0, 1fr);
+  grid-template: 64px minmax(0, 1fr) / var(--sidebar-width) minmax(0, 1fr);
 }
 .topbar {
   grid-column: 1 / -1;
@@ -16,7 +17,7 @@
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  width: 176px;
+  flex: 0 0 calc(var(--sidebar-width) - 16px);
   font-size: 16px;
   font-weight: 750;
   letter-spacing: -0.04em;
@@ -53,7 +54,8 @@
   height: 30px;
   border-radius: 50%;
   color: #423e60;
-  background: #e7e1ff;
+  background: #e1f2ef;
+  flex-shrink: 0;
 }
 .session-controls {
   position: relative;
@@ -64,6 +66,24 @@
 }
 .session-controls .secondary {
   padding: 5px 10px;
+}
+.project-header-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.project-header-actions + .session-controls {
+  margin-left: 0;
+}
+.project-header-actions :is(button, a) {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
 }
 .session-control-error {
   position: absolute;
@@ -76,9 +96,6 @@
   border: 1px solid var(--line);
   border-radius: 7px;
 }
-.avatar.mint {
-  background: #e1f2ef;
-}
 .sidebar {
   background: white;
   border-right: 1px solid var(--line);
@@ -86,6 +103,7 @@
   flex-direction: column;
   padding: 28px 10px 16px;
   min-width: 0;
+  min-height: 0;
 }
 .side-label {
   text-transform: uppercase;
@@ -115,9 +133,6 @@
 .sidebar a:hover {
   background: var(--tint);
   color: var(--purple-dark);
-}
-.sidebar {
-  min-height: 0;
 }
 .sidebar nav .mobile-create {
   display: none;
@@ -157,8 +172,7 @@
   font-size: 11px;
   margin: 8px 0;
 }
-.side-empty p,
-.profile small {
+.side-empty p {
   color: var(--muted);
 }
 .side-empty a,
@@ -177,10 +191,36 @@
   gap: 10px;
   align-items: center;
 }
-.profile b,
-.profile small {
-  display: block;
+.profile b {
   font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.project-sidebar {
+  min-height: 0;
+  overflow: auto;
+  margin-bottom: 12px;
+}
+.project-sidebar-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #f8f9fc;
+  font-size: 12px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.project-sidebar-name svg {
+  flex: none;
+  color: var(--purple-dark);
+}
+.project-sidebar nav {
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
 }
 main {
   min-width: 0;
@@ -209,7 +249,7 @@ main {
 }
 @media (max-width: 950px) {
   .app {
-    grid-template-columns: 165px minmax(0, 1fr);
+    --sidebar-width: 184px;
   }
   main {
     padding: 24px 18px;
@@ -221,6 +261,10 @@ main {
   }
   .topbar {
     height: 50px;
+    gap: 8px;
+  }
+  .brand {
+    flex-basis: auto;
   }
   .top-path,
   .side-boards,
@@ -239,7 +283,65 @@ main {
   .sidebar nav .mobile-create {
     display: flex;
   }
+  .project-sidebar {
+    margin-bottom: 0;
+  }
+  .project-sidebar-name {
+    display: none;
+  }
+  .project-sidebar .project-sidebar-nav {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
   main {
     padding: 20px 14px;
   }
+}
+.project-header-actions a:hover {
+  background: var(--tint);
+  color: var(--purple-dark);
+}
+.project-member-list {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.project-member-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+.project-member-list li + li {
+  border-top: 1px solid var(--line);
+}
+.member-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.task-activity {
+  margin-top: 20px;
+}
+.task-activity-switch {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.task-activity-switch button {
+  background: transparent;
+  padding: 8px 12px;
+  color: var(--muted);
+  border: none;
+  border-radius: 7px;
+  font-weight: 600;
+}
+.task-activity-switch button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--purple-dark);
 }

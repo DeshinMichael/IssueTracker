@@ -1,14 +1,21 @@
-import { useCallback, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
-import { Link, Navigate, useLocation } from 'react-router-dom'
-import { getBoard, type Board } from '../../api/projects'
-import { ApiError } from '../../api/request'
-import { loginPathFor, newTaskPath } from '../../app/paths'
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useRouteLoaderData,
+  useSearchParams,
+} from 'react-router-dom'
+import type { Board } from '../../api/projects'
+import { features } from '../../app/features'
+import { loginPathFor, newTaskPath, projectsPath } from '../../app/paths'
+import { workspaceRouteId, type requireSession } from '../../app/session'
 import { Layout } from '../layout/Layout'
 import { Status } from '../feedback/Status'
-import { useResource } from '../../hooks/useResource'
 import { BoardColumns } from './BoardColumns'
 import { useTaskMove } from './useTaskMove'
+import { useBoardRefresh } from './useBoardRefresh'
 
 export function BoardContent({
   projectId,
@@ -17,23 +24,63 @@ export function BoardContent({
   projectId: string
   children?: (board: Board) => ReactNode
 }) {
-  const load = useCallback(
-    (signal: AbortSignal) => getBoard(projectId, signal),
-    [projectId],
+  const [params, setParams] = useSearchParams()
+  const user = useRouteLoaderData<typeof requireSession>(workspaceRouteId)
+  const Filters = features.find(
+    ({ BoardFilters }) => BoardFilters,
+  )?.BoardFilters
+  const query = Filters && !children ? params.toString() : ''
+  const { result, refreshNow, refreshing } = useBoardRefresh(
+    projectId,
+    query,
+    user?.id,
   )
-  const { result, retry } = useResource(load)
-  const { move, pending, error } = useTaskMove(retry)
+  const { move, pending, error } = useTaskMove(refreshNow)
   const location = useLocation()
-  if (
-    result.status === 'error' &&
-    result.error instanceof ApiError &&
-    result.error.status === 401
-  )
+  const lostProject = useMemo(() => ({ lostProjectId: projectId }), [projectId])
+  if (result.status === 'expired')
     return <Navigate to={loginPathFor(location, true)} replace />
-
+  if (result.status === 'closed')
+    return <Navigate to={projectsPath} state={lostProject} replace />
   const board = result.status === 'ready' ? result.data : undefined
   return (
     <Layout page="Доска задач" project={board?.project}>
+      {board && (
+        <div className="page-heading board-heading">
+          <div>
+            <h1>{board.project.name}</h1>
+            <p className="subtitle">
+              Доска задач · Колонок: {board.columns.length}
+            </p>
+          </div>
+          {board.canCreateTask !== false && (
+            <Link className="primary" to={newTaskPath(projectId)}>
+              <Plus aria-hidden="true" size={16} />
+              Создать задачу
+            </Link>
+          )}
+        </div>
+      )}
+      {Filters && !children && (
+        <Filters
+          projectId={projectId}
+          params={params}
+          onChange={setParams}
+          disabled={Boolean(pending)}
+        />
+      )}
+      {result.status === 'ready' && result.warning && (
+        <div className="board-refresh-warning" role="status">
+          <span>{result.warning} Показаны последние загруженные данные.</span>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => refreshNow()}
+          >
+            Повторить
+          </button>
+        </div>
+      )}
       {error && (
         <p className="board-move-error" role="alert">
           {error}
@@ -46,30 +93,32 @@ export function BoardContent({
               ? result.error.message
               : 'Не удалось загрузить доску.'
           }
-          retry={retry}
+          retry={() => refreshNow()}
         />
       ) : !board ? (
         <Status message="Загружаем доску…" />
       ) : (
         <>
-          <div className="page-heading board-heading">
-            <div>
-              <h1>{board.project.name}</h1>
-              <p className="subtitle">
-                Доска задач · Колонок: {board.columns.length}
-              </p>
-            </div>
-            <Link className="primary" to={newTaskPath(projectId)}>
-              <Plus aria-hidden="true" size={16} />
-              Создать задачу
-            </Link>
+          {!refreshing && query && board.tasks.length === 0 && (
+            <p className="board-filter-empty" role="status">
+              Задачи не найдены. Измените или сбросьте фильтры.
+            </p>
+          )}
+          <div aria-busy={refreshing} inert={refreshing}>
+            <BoardColumns
+              board={board}
+              pending={pending}
+              onMove={(task, targetId) => void move(board, task, targetId)}
+            />
           </div>
-          <BoardColumns
-            board={board}
-            pending={pending}
-            onMove={(task, targetId) => void move(board, task, targetId)}
-          />
-          {children?.(board)}
+          {children &&
+            (board.canCreateTask === false ? (
+              <p className="error" role="alert">
+                У вас нет права создавать задачи в этом проекте.
+              </p>
+            ) : (
+              children(board)
+            ))}
         </>
       )}
     </Layout>

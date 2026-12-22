@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Form,
   useActionData,
@@ -8,16 +8,22 @@ import {
 } from 'react-router-dom'
 import { taskPriorities, type Assignee } from '../../api/tasks'
 import { boardPath } from '../../app/paths'
+import { TaskAssigneePicker } from '../../components/people/TaskAssigneePicker'
 import type { createTaskAction } from './createTaskAction'
 
 export function TaskFormDialog({
   projectId,
   assignees,
+  assigneeError,
+  retryAssignees,
 }: {
   projectId: string
   assignees: Assignee[]
+  assigneeError?: string
+  retryAssignees: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const [selected, setSelected] = useState(() => new Set<string>())
   const result = useActionData<typeof createTaskAction>()
   const fields = result?.fields
   const pending = useNavigation().state !== 'idle'
@@ -28,6 +34,14 @@ export function TaskFormDialog({
     element?.showModal()
     return () => element?.close()
   }, [])
+
+  function toggleAssignee(id: string) {
+    setSelected((previous) => {
+      const next = new Set(previous)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+  }
 
   function close() {
     if (!pending) void navigate(boardPath(projectId), { replace: true })
@@ -88,26 +102,35 @@ export function TaskFormDialog({
               {fields.description}
             </small>
           )}
+          <TaskAssigneePicker
+            assignees={assignees}
+            selected={selected}
+            onToggle={toggleAssignee}
+            disabled={pending || Boolean(assigneeError)}
+          />
+          {assignees
+            .filter(({ id }) => selected.has(id))
+            .map(({ id }) => (
+              <input type="hidden" name="assigneeIds" value={id} key={id} />
+            ))}
+          {assigneeError && (
+            <p className="error" role="alert">
+              {assigneeError}{' '}
+              <button
+                type="button"
+                className="secondary"
+                onClick={retryAssignees}
+              >
+                Повторить
+              </button>
+            </p>
+          )}
+          {fields?.assigneeIds && (
+            <small className="error" role="alert">
+              {fields.assigneeIds}
+            </small>
+          )}
           <div className="task-form-grid">
-            <div
-              className="task-assignees"
-              role="group"
-              aria-labelledby="task-assignees-label"
-            >
-              <p id="task-assignees-label">Исполнители</p>
-              {assignees.length === 0 && (
-                <span className="muted">Нет доступных исполнителей</span>
-              )}
-              {assignees.map((person) => (
-                <label key={person.id}>
-                  <input type="checkbox" name="assigneeIds" value={person.id} />
-                  {person.name}
-                </label>
-              ))}
-              {fields?.assigneeIds && (
-                <small className="error">{fields.assigneeIds}</small>
-              )}
-            </div>
             <div>
               <label htmlFor="task-priority">Приоритет</label>
               <select
@@ -150,7 +173,7 @@ export function TaskFormDialog({
                 </small>
               )}
             </div>
-            <div>
+            <div className="task-form-tags">
               <label htmlFor="task-tags">Теги</label>
               <input
                 id="task-tags"

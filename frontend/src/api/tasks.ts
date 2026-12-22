@@ -72,9 +72,16 @@ export function isTaskCard(value: unknown): value is TaskCardData {
   )
 }
 
-export async function getCurrentAssignee(signal: AbortSignal) {
-  const data = await requestJson('/api/auth/me', { signal })
-  return isAssignee(data) ? { id: data.id, name: data.name } : null
+export async function getTaskAssignees(projectId: string, signal: AbortSignal) {
+  const path = '/api/projects/' + encodeURIComponent(projectId) + '/members'
+  const data = await requestJson(path, { signal })
+  if (isRecord(data) && Array.isArray(data.items)) {
+    const users: unknown[] = data.items.map((item: unknown) =>
+      isRecord(item) ? item.user : null,
+    )
+    if (users.every(isAssignee)) return users
+  }
+  throw new ApiError('Не удалось прочитать список исполнителей.')
 }
 
 function tasksUrl(projectId: string) {
@@ -149,4 +156,5 @@ export async function moveTask(
   })
   if (!isTaskDetails(data) || data.id !== task.id)
     throw new ApiError('Не удалось подтвердить перенос.')
+  return data
 }

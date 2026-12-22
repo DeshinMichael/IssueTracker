@@ -9,6 +9,7 @@ import { taskPriorities } from '../../api/tasks'
 import { boardPath } from '../../app/paths'
 import { Status } from '../../components/feedback/Status'
 import { Layout } from '../../components/layout/Layout'
+import { TaskActions, TaskSections } from '../../components/layout/FeatureSlots'
 import type { taskDetailsLoader } from './taskDetailsLoader'
 
 export function TaskDetailsPage() {
@@ -57,6 +58,8 @@ export function TaskDetailsPage() {
           <p className={task.description ? 'task-description-text' : 'muted'}>
             {task.description || 'Описание не добавлено.'}
           </p>
+          <TaskSections key={task.id} projectId={id} taskId={task.id} />
+          <TaskActions project={project} task={task} />
         </article>
         <aside className="panel task-properties">
           <h2>Свойства задачи</h2>

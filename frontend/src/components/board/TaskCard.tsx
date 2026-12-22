@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import type { Board } from '../../api/projects'
 import { taskPriorities, type TaskCardData } from '../../api/tasks'
 import { taskPath } from '../../app/paths'
+import { features } from '../../app/features'
 import { moveRestriction } from './moveRestriction'
 
 export function TaskCard({
@@ -30,8 +31,9 @@ export function TaskCard({
   const allowed = targets.some(
     (column) => !moveRestriction(board, task, column.id),
   )
-  const noPermission =
-    board.project.currentUserRole?.hasAllPermissions === false
+  const noPermission = targets.some(
+    (column) => moveRestriction(board, task, column.id) === 'permission',
+  )
 
   return (
     <article
@@ -96,7 +98,12 @@ export function TaskCard({
             </span>
           )}
           {due && task.dueDate && (
-            <time dateTime={task.dueDate}>
+            <time
+              className={features
+                .find(({ deadlineClass }) => deadlineClass)
+                ?.deadlineClass?.(date)}
+              dateTime={task.dueDate}
+            >
               <CalendarDays aria-hidden="true" size={14} />
               {due}
             </time>

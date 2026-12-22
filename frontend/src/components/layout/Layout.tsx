@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
-import { Link, useLocation } from 'react-router-dom'
-import { ChevronRight, Columns3 } from 'lucide-react'
+import { Link, useLocation, useParams } from 'react-router-dom'
+import { ChevronRight, Columns3, History, Settings } from 'lucide-react'
 import type { Project } from '../../api/projects'
+import { features, projectSettingsFeature } from '../../app/features'
+import { projectHistoryPath, projectSettingsPath } from '../../app/paths'
 
 import { Sidebar } from './Sidebar'
 import { SessionControls } from './SessionControls'
@@ -15,6 +17,11 @@ export function Layout({
   project?: Project
 }) {
   const { pathname } = useLocation()
+  const { id: projectId } = useParams()
+  const projectLinks = features.flatMap(
+    ({ projectLinks }) => projectLinks ?? [],
+  )
+  const settings = projectSettingsFeature()
   return (
     <div className="app">
       <header className="topbar">
@@ -24,12 +31,39 @@ export function Layout({
           </span>
           IssueTracker
         </Link>
-        <div className="top-path">
-          Рабочее пространство <span>/</span> <strong>{page}</strong>
-        </div>
+        {projectId ? (
+          <div
+            className="project-header-actions"
+            role="group"
+            aria-label="Действия проекта"
+          >
+            {projectLinks.some(({ path }) => path === projectHistoryPath) && (
+              <Link
+                to={projectHistoryPath(projectId)}
+                aria-label="Журнал событий"
+                title="Журнал событий"
+              >
+                <History size={17} aria-hidden="true" />
+              </Link>
+            )}
+            {settings && (
+              <Link
+                to={projectSettingsPath(projectId)}
+                aria-label="Настройки проекта"
+                title="Настройки проекта"
+              >
+                <Settings size={17} aria-hidden="true" />
+              </Link>
+            )}
+          </div>
+        ) : (
+          <div className="top-path">
+            Рабочее пространство <span>/</span> <strong>{page}</strong>
+          </div>
+        )}
         <SessionControls />
       </header>
-      <Sidebar />
+      <Sidebar projectId={projectId} projectName={project?.name} />
 
       <main>
         <div className="content">

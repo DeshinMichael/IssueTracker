@@ -1,20 +1,55 @@
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import {
+  Link,
+  NavLink,
+  useLocation,
+  useRouteLoaderData,
+} from 'react-router-dom'
 import {
   LayoutGrid,
   FolderClosed,
+  Inbox,
   Columns3,
   Plus,
   UserRound,
 } from 'lucide-react'
-import { boardPath } from '../../app/paths'
+import { boardPath, invitationsPath } from '../../app/paths'
+import { workspaceRouteId, type requireSession } from '../../app/session'
 import { useWorkspaceProjects } from '../../app/workspaceProjects'
+import { features } from '../../app/features'
+import { ProjectSidebar } from './ProjectSidebar'
 
-export function Sidebar() {
+export function Sidebar({
+  projectId,
+  projectName,
+}: {
+  projectId?: string
+  projectName?: string
+}) {
+  const user = useRouteLoaderData<typeof requireSession>(workspaceRouteId)
+  const name = user?.name.trim() || 'Пользователь'
+  return (
+    <aside className="sidebar">
+      {projectId ? (
+        <ProjectSidebar projectId={projectId} projectName={projectName} />
+      ) : (
+        <WorkspaceNavigation />
+      )}
+      <div className="profile">
+        <span className="avatar" aria-hidden="true">
+          <UserRound size={16} />
+        </span>
+        <b>{name}</b>
+      </div>
+    </aside>
+  )
+}
+
+function WorkspaceNavigation() {
   const { pathname } = useLocation()
   const { result, retry } = useWorkspaceProjects()
   const projects = result?.projects
   return (
-    <aside className="sidebar">
+    <>
       <p className="side-label">Рабочее пространство</p>
       <nav aria-label="Рабочее пространство">
         <Link className={pathname === '/' ? 'active' : ''} to="/">
@@ -29,6 +64,12 @@ export function Sidebar() {
           Мои проекты
           {projects && <span className="count">{projects.length}</span>}
         </Link>
+        {features.some(({ invitationLink }) => invitationLink) && (
+          <NavLink end to={invitationsPath}>
+            <Inbox aria-hidden="true" />
+            Приглашения
+          </NavLink>
+        )}
         <Link className="mobile-create" to="/projects/new">
           <Plus />
           Новая доска
@@ -77,15 +118,6 @@ export function Sidebar() {
           </>
         )}
       </div>
-      <div className="profile">
-        <span className="avatar mint">
-          <UserRound size={16} />
-        </span>
-        <div>
-          <b>Пользователь</b>
-          <small>Личное пространство</small>
-        </div>
-      </div>
-    </aside>
+    </>
   )
 }

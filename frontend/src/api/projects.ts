@@ -1,12 +1,18 @@
 import { getCsrfToken } from './csrf'
-import { ApiError, isRecord, requestJson } from './request'
+import {
+  ApiError,
+  isRecord,
+  readResponse,
+  requestJson,
+  requestResponse,
+} from './request'
 import { isTaskCard, type TaskCardData } from './tasks'
 
 export interface Project {
   id: string
   name: string
   description: string | null
-  currentUserRole?: { hasAllPermissions: boolean }
+  currentUserRole?: { id?: string; hasAllPermissions: boolean }
 }
 export interface Column {
   id: string
@@ -18,8 +24,13 @@ export interface Board {
   columns: Column[]
   tasks: TaskCardData[]
   transitions: Transition[]
+  startColumnId?: string
+  canCreateTask?: boolean
+  canMoveTask?: (task: TaskCardData, targetId: string) => boolean
 }
 interface Transition {
+  id?: string
+  allowedRoleIds?: string[]
   sourceId: string
   targetId: string
 }
@@ -35,6 +46,8 @@ function project(value: unknown): value is Project {
     (value.description === null || typeof value.description === 'string') &&
     (value.currentUserRole === undefined ||
       (isRecord(value.currentUserRole) &&
+        (value.currentUserRole.id === undefined ||
+          typeof value.currentUserRole.id === 'string') &&
         typeof value.currentUserRole.hasAllPermissions === 'boolean'))
   )
 }
@@ -49,6 +62,10 @@ function column(value: unknown): value is Column {
 function transition(value: unknown): value is Transition {
   return (
     isRecord(value) &&
+    (value.id === undefined || typeof value.id === 'string') &&
+    (value.allowedRoleIds === undefined ||
+      (Array.isArray(value.allowedRoleIds) &&
+        value.allowedRoleIds.every((id) => typeof id === 'string'))) &&
     typeof value.sourceId === 'string' &&
     typeof value.targetId === 'string'
   )
@@ -89,11 +106,39 @@ export async function getBoard(
   signal: AbortSignal,
 ): Promise<Board> {
   const data = await requestJson(
-    `/api/projects/${encodeURIComponent(projectId)}/board`,
+    boardUrl(projectId),
     { signal },
     200,
-    { notFound: 'Проект не найден или недоступен.' },
+    boardErrors,
   )
+  return readBoard(data)
+}
+
+const boardErrors = { notFound: 'Проект не найден или недоступен.' }
+
+function boardUrl(projectId: string, query = '') {
+  return `/api/projects/${encodeURIComponent(projectId)}/board${query ? '?' + query : ''}`
+}
+
+export async function refreshBoard(
+  projectId: string,
+  etag: string | null,
+  signal: AbortSignal,
+  query: string,
+) {
+  const response = await requestResponse(boardUrl(projectId, query), {
+    signal,
+    cache: 'no-store',
+    headers: etag ? { 'If-None-Match': etag } : undefined,
+  })
+  if (response.status === 304 && etag) return null
+  return {
+    board: readBoard(await readResponse(response, signal, 200, boardErrors)),
+    etag: response.headers.get('ETag'),
+  }
+}
+
+function readBoard(data: unknown): Board {
   if (
     isRecord(data) &&
     project(data.project) &&
@@ -109,6 +154,10 @@ export async function getBoard(
       project: data.project,
       tasks: data.tasks,
       transitions: data.workflow.transitions,
+      startColumnId:
+        typeof data.workflow.startColumnId === 'string'
+          ? data.workflow.startColumnId
+          : undefined,
       columns: data.workflow.columns
         .slice()
         .sort((a, b) => a.position - b.position),
