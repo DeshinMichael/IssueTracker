@@ -10,13 +10,6 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 14px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--line);
-}
-
-.permission-heading .subtitle {
-  margin-top: 12px;
-  font-size: 14px;
 }
 
 .permission-heading-actions {
@@ -250,12 +243,17 @@
   margin-top: 16px;
 }
 
-.permission-danger h2 {
-  color: #c03d58;
-  margin-bottom: 12px;
+.permission-role-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
 }
 
-.permission-danger button {
+.permission-delete-role {
+  color: #aa2441;
+}
+
+.permission-role-remove-button {
   background: #fcebf0;
   border-color: transparent;
   color: #aa2441;

@@ -291,3 +291,64 @@ export async function createPermissionRole(
     'Не удалось подтвердить создание роли. Проверьте список ролей.',
   )
 }
+export async function updateProjectSettings(
+  projectId: string,
+  changes: { name?: string; description?: string | null },
+  signal: AbortSignal,
+) {
+  const token = await getCsrfToken(signal)
+  await requestJson(projectApiPath(projectId), {
+    method: 'PATCH',
+    signal,
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+    body: JSON.stringify(changes),
+  })
+}
+
+export async function deletePermissionRole(
+  projectId: string,
+  roleId: string,
+  signal: AbortSignal,
+) {
+  const token = await getCsrfToken(signal)
+  await requestJson(
+    projectApiPath(projectId) + '/roles/' + encodeURIComponent(roleId),
+    {
+      method: 'DELETE',
+      signal,
+      headers: { 'X-CSRF-Token': token },
+    },
+    204,
+  )
+}
+
+export function canDeletePermissionRole(
+  board: Board,
+  access: ProjectAccess,
+  target: PermissionRole,
+) {
+  if (target.isSystem || target.hasAllPermissions) return false
+  const projectScope: PermissionScope = {
+    scopeType: 'PROJECT',
+    scopeId: board.project.id,
+  }
+  if (!allows(access, 'CREATE_ROLE', [projectScope])) return false
+  return groupKeys.every((group) =>
+    target.permissions[group].rules.every((rule) => {
+      const manager = permissionGroups[group].manage
+      if (manager !== 'MANAGE_COLUMN_PERMISSIONS')
+        return allows(access, manager, [projectScope])
+      const edge =
+        rule.scopeType === 'TRANSITION'
+          ? board.transitions.find(({ id }) => id === rule.scopeId)
+          : undefined
+      return allows(access, manager, [
+        projectScope,
+        rule,
+        ...(edge
+          ? [{ scopeType: 'COLUMN' as const, scopeId: edge.sourceId }]
+          : []),
+      ])
+    }),
+  )
+}

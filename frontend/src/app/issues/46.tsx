@@ -1,4 +1,3 @@
-import { Settings } from 'lucide-react'
 import {
   allows,
   canCreateTaskOnBoard,
@@ -12,7 +11,6 @@ import {
 } from '../../pages/project-permissions/permissionsRoute'
 import '../../styles/member-picker.css'
 import '../../styles/permissions.css'
-import { permissionsPath } from '../paths'
 import type { Feature } from '../features'
 
 async function enrichBoard(
@@ -56,21 +54,10 @@ async function enrichBoard(
 }
 
 export default {
-  routes: [
-    {
-      path: '/projects/:id/permissions',
-      element: <ProjectPermissionsPage />,
-      loader: permissionsLoader,
-      action: permissionsAction,
-    },
-  ],
-  projectLinks: [
-    {
-      label: 'Права проекта',
-      icon: Settings,
-      path: permissionsPath,
-      order: 40,
-    },
-  ],
+  projectSettings: {
+    Page: ProjectPermissionsPage,
+    loader: permissionsLoader,
+    action: permissionsAction,
+  },
   enrichBoard,
 } satisfies Feature

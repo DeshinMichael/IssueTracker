@@ -8,12 +8,12 @@ import {
 } from 'react-router-dom'
 import {
   allows,
+  canDeletePermissionRole,
   groupKeys,
   permissionGroups,
   type PermissionGroup,
   type PermissionRule,
 } from '../../api/projectPermissions'
-import type { Project } from '../../api/projects'
 import { Status } from '../../components/feedback/Status'
 import { Layout } from '../../components/layout/Layout'
 import {
@@ -23,6 +23,7 @@ import {
   RolePermissionsEditor,
 } from './RolePermissionsEditor'
 import type { permissionsAction, permissionsLoader } from './permissionsRoute'
+import { DeleteRoleDialog, ProjectSettingsSummary } from './SettingsActions'
 
 const settingsTabs = {
   general: 'Общие',
@@ -60,6 +61,7 @@ function PermissionSettings({
   const [selection, selectRole] = useState('')
   const [showRole, setShowRole] = useState(false)
   const [createRole, setCreateRole] = useState(false)
+  const [deleteRole, setDeleteRole] = useState<{ id: string; name: string }>()
   const [roleGroup, selectRoleGroup] =
     useState<PermissionGroup>('projectAndMembers')
   const [commentGroup, selectCommentGroup] =
@@ -130,7 +132,7 @@ function PermissionSettings({
     <Layout page="Настройки проекта" project={project}>
       {tab === 'general' ? (
         <>
-          <header className="permission-heading">
+          <header className="page-heading permission-heading">
             <div>
               <h1>Настройки проекта</h1>
               <p className="subtitle">
@@ -141,12 +143,12 @@ function PermissionSettings({
           {tabs}
           <ProjectSettingsSummary
             project={project}
-            canDelete={data.access.role.hasAllPermissions}
+            canEdit={data.access.role.hasAllPermissions}
           />
         </>
       ) : tab === 'roles' && !showRole ? (
         <>
-          <header className="permission-heading">
+          <header className="page-heading permission-heading">
             <div>
               <h1>Роли проекта</h1>
               <p className="subtitle">
@@ -200,16 +202,39 @@ function PermissionSettings({
                               : 'Только просмотр'}
                         </td>
                         <td>
-                          <button
-                            type="button"
-                            className="permission-link"
-                            aria-label={`${item.hasAllPermissions ? 'Просмотреть' : 'Настроить'} роль «${item.name}»`}
-                            onClick={() => openRole(item.id)}
-                          >
-                            {item.hasAllPermissions
-                              ? 'Просмотреть'
-                              : 'Настроить'}
-                          </button>
+                          <div className="permission-role-actions">
+                            <button
+                              type="button"
+                              className="permission-link"
+                              aria-label={
+                                (item.hasAllPermissions
+                                  ? 'Просмотреть'
+                                  : 'Настроить') +
+                                ' роль «' +
+                                item.name +
+                                '»'
+                              }
+                              onClick={() => openRole(item.id)}
+                            >
+                              {item.hasAllPermissions
+                                ? 'Просмотреть'
+                                : 'Настроить'}
+                            </button>
+                            {canDeletePermissionRole(
+                              data.board,
+                              data.access,
+                              item,
+                            ) && (
+                              <button
+                                type="button"
+                                className="permission-link permission-delete-role"
+                                aria-label={'Удалить роль «' + item.name + '»'}
+                                onClick={() => setDeleteRole(item)}
+                              >
+                                Удалить
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     )
@@ -225,6 +250,12 @@ function PermissionSettings({
               Роль с полным доступом имеет все права в проекте. Её полномочия
               фиксированы.
             </PermissionNote>
+          )}
+          {deleteRole && (
+            <DeleteRoleDialog
+              role={deleteRole}
+              onClose={() => setDeleteRole(undefined)}
+            />
           )}
           {createRole && (
             <CreateRoleDialog
@@ -335,53 +366,6 @@ function PermissionSettings({
         </>
       )}
     </Layout>
-  )
-}
-
-function ProjectSettingsSummary({
-  project,
-  canDelete,
-}: {
-  project: Project
-  canDelete: boolean
-}) {
-  return (
-    <div className="permission-general">
-      <section className="panel permission-panel">
-        <h2>Основные данные</h2>
-        <label className="permission-field">
-          Название проекта
-          <input value={project.name} readOnly />
-        </label>
-        <label className="permission-field">
-          Описание
-          <textarea
-            value={project.description ?? ''}
-            readOnly
-            rows={2}
-            placeholder="Описание отсутствует"
-          />
-        </label>
-        <div className="permission-summary-actions">
-          <button type="button" className="primary" disabled>
-            Сохранить
-          </button>
-        </div>
-      </section>
-      {canDelete && (
-        <section className="panel permission-panel permission-danger">
-          <h2>Удаление проекта</h2>
-          <p className="muted">
-            При удалении проекта все его данные будут удалены безвозвратно.
-          </p>
-          <div className="permission-summary-actions">
-            <button type="button" className="secondary" disabled>
-              Удалить проект
-            </button>
-          </div>
-        </section>
-      )}
-    </div>
   )
 }
 

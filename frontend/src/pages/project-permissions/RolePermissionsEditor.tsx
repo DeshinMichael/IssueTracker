@@ -170,7 +170,7 @@ export function RolePermissionsEditor({
       <input type="hidden" name="roleId" value={role.id} />
       <input type="hidden" name="group" value={group} />
       <input type="hidden" name="rules" value={JSON.stringify(rules)} />
-      <header className="permission-heading">
+      <header className="page-heading permission-heading">
         <div>
           <h1>Разрешения роли</h1>
           <p className="subtitle">
