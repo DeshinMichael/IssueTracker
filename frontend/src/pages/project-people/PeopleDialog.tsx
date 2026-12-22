@@ -24,6 +24,9 @@ export function PeopleDialog({
   const [email, setEmail] = useState('')
   const pending = state !== 'idle'
   const invite = mode.kind === 'invite'
+  const defaultInviteRole = invite
+    ? roles.find(({ name }) => name === 'Участник')
+    : undefined
   const emailError =
     invite && data?.emailError?.email === email.trim().toLowerCase()
       ? data.emailError.message
@@ -132,9 +135,14 @@ export function PeopleDialog({
               }
               disabled={pending}
             >
-              {invite && <option value="">Участник по умолчанию</option>}
+              {invite && !defaultInviteRole && (
+                <option value="">Участник</option>
+              )}
               {roles.map((role) => (
-                <option key={role.id} value={role.id}>
+                <option
+                  key={role.id}
+                  value={role.id === defaultInviteRole?.id ? '' : role.id}
+                >
                   {role.name}
                 </option>
               ))}

@@ -362,7 +362,15 @@
 }
 
 .invitation-card-actions .people-dialog-actions {
+  width: 100%;
+  flex-wrap: nowrap;
   margin-top: 0;
+}
+
+.invitation-card-actions .people-dialog-actions button {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 152px;
 }
 
 .invitation-card-actions .error {
