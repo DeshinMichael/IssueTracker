@@ -6,7 +6,7 @@ import {
 import { ApiError } from '../../api/request'
 import {
   createTask,
-  getCurrentAssignee,
+  getTaskAssignees,
   isTaskPriority,
   type CreateTask,
 } from '../../api/tasks'
@@ -14,14 +14,24 @@ import { boardPath, loginPathFor } from '../../app/paths'
 
 type FieldErrors = Partial<Record<keyof CreateTask, string>>
 
-export async function createTaskLoader({ request }: LoaderFunctionArgs) {
+export async function createTaskLoader({
+  params,
+  request,
+}: LoaderFunctionArgs) {
+  if (!params.id) throw new Response(null, { status: 404 })
   try {
-    return await getCurrentAssignee(request.signal)
+    return { assignees: await getTaskAssignees(params.id, request.signal) }
   } catch (error) {
     if (request.signal.aborted) throw error
     if (error instanceof ApiError && error.status === 401)
       return replace(loginPathFor(new URL(request.url), true))
-    return null
+    return {
+      assignees: [],
+      assigneeError:
+        error instanceof Error
+          ? error.message
+          : 'Не удалось загрузить исполнителей.',
+    }
   }
 }
 

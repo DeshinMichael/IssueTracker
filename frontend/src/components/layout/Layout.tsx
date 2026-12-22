@@ -2,12 +2,8 @@ import type { ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ChevronRight, Columns3, History, Settings } from 'lucide-react'
 import type { Project } from '../../api/projects'
-import { features } from '../../app/features'
-import {
-  permissionsPath,
-  projectHistoryPath,
-  projectSettingsPath,
-} from '../../app/paths'
+import { features, projectSettingsFeature } from '../../app/features'
+import { projectHistoryPath, projectSettingsPath } from '../../app/paths'
 
 import { Sidebar } from './Sidebar'
 import { SessionControls } from './SessionControls'
@@ -25,9 +21,7 @@ export function Layout({
   const projectLinks = features.flatMap(
     ({ projectLinks }) => projectLinks ?? [],
   )
-  const settings =
-    projectLinks.find(({ path }) => path === projectSettingsPath) ??
-    projectLinks.find(({ path }) => path === permissionsPath)
+  const settings = projectSettingsFeature()
   return (
     <div className="app">
       <header className="topbar">
@@ -54,9 +48,9 @@ export function Layout({
             )}
             {settings && (
               <Link
-                to={settings.path(projectId)}
-                aria-label={settings.label}
-                title={settings.label}
+                to={projectSettingsPath(projectId)}
+                aria-label="Настройки проекта"
+                title="Настройки проекта"
               >
                 <Settings size={17} aria-hidden="true" />
               </Link>

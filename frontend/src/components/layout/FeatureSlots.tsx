@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from 'react'
+import type { Project } from '../../api/projects'
 import {
   features,
   type MemberActionProps,
@@ -11,6 +12,13 @@ export function MemberActions(props: MemberActionProps) {
     ({ MemberAction }, i) =>
       MemberAction && <MemberAction key={i} {...props} />,
   )
+}
+
+export function ProjectRemoval({ project }: { project: Project }) {
+  const Removal = features.find(
+    ({ ProjectRemoval }) => ProjectRemoval,
+  )?.ProjectRemoval
+  return Removal ? <Removal project={project} /> : null
 }
 
 export function TaskActions(props: TaskActionProps) {

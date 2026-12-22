@@ -222,22 +222,6 @@
   margin-top: 16px;
   border-top: 1px solid var(--line);
 }
-.project-sidebar-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 10px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  text-align: left;
-}
-.project-sidebar-item svg {
-  flex: none;
-}
 main {
   min-width: 0;
   overflow: auto;
@@ -302,9 +286,7 @@ main {
   .project-sidebar {
     margin-bottom: 0;
   }
-  .project-sidebar-name,
-  .project-sidebar .project-sidebar-item,
-  .project-sidebar .project-sidebar-quick {
+  .project-sidebar-name {
     display: none;
   }
   .project-sidebar .project-sidebar-nav {

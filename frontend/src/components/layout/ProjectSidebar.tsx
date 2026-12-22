@@ -1,15 +1,14 @@
 import { Link, NavLink, useMatch } from 'react-router-dom'
-import { Check, Clock, Columns3, Eye, Users } from 'lucide-react'
-import { boardPath, membersPath, projectsPath } from '../../app/paths'
+import { Columns3, Settings, Users } from 'lucide-react'
+import {
+  boardPath,
+  membersPath,
+  projectSettingsPath,
+  projectsPath,
+} from '../../app/paths'
 import { useWorkspaceProjects } from '../../app/workspaceProjects'
 
-import { features } from '../../app/features'
-
-const quickLinks = [
-  { label: 'Мои задачи', Icon: Check },
-  { label: 'На проверке', Icon: Eye },
-  { label: 'Просрочено', Icon: Clock },
-]
+import { features, projectSettingsFeature } from '../../app/features'
 
 export function ProjectSidebar({
   projectId,
@@ -23,6 +22,16 @@ export function ProjectSidebar({
   const projectSections = [
     { label: 'Участники', icon: Users, path: membersPath, order: 20 },
     ...features.flatMap(({ projectLinks }) => projectLinks ?? []),
+    ...(projectSettingsFeature()
+      ? [
+          {
+            label: 'Настройки проекта',
+            icon: Settings,
+            path: projectSettingsPath,
+            order: 40,
+          },
+        ]
+      : []),
   ].sort((a, b) => a.order - b.order)
   const name =
     projectName ?? result?.projects?.find(({ id }) => id === projectId)?.name
@@ -53,20 +62,6 @@ export function ProjectSidebar({
         <Link className="project-sidebar-all" to={projectsPath}>
           Все проекты
         </Link>
-      </nav>
-      <nav className="project-sidebar-quick" aria-label="Быстрый доступ">
-        <p className="side-label">Быстрый доступ</p>
-        {quickLinks.map(({ label, Icon }) => (
-          <button
-            key={label}
-            type="button"
-            className="project-sidebar-item"
-            disabled
-          >
-            <Icon size={16} aria-hidden="true" />
-            {label}
-          </button>
-        ))}
       </nav>
     </div>
   )

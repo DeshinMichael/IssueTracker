@@ -12,7 +12,7 @@ import type { TaskDetails } from '../api/tasks'
 type Page = {
   Page: ComponentType
   loader: LoaderFunction
-  action: ActionFunction
+  action?: ActionFunction
 }
 type ProjectLink = {
   label: string
@@ -31,6 +31,9 @@ export type MemberActionProps = {
 export type TaskSectionProps = { projectId: string; taskId: string }
 export type TaskActionProps = { project: Project; task: TaskDetails }
 export interface Feature {
+  projectSettings?: Page
+  projectSettingsFallback?: Page
+  ProjectRemoval?: ComponentType<{ project: Project }>
   publicRoutes?: RouteObject[]
   routes?: RouteObject[]
   projectLinks?: ProjectLink[]
@@ -69,3 +72,10 @@ const registered = import.meta.glob<Feature>('./issues/*.tsx', {
   import: 'default',
 })
 export const features = Object.values(registered)
+export function projectSettingsFeature() {
+  return (
+    features.find(({ projectSettings }) => projectSettings)?.projectSettings ??
+    features.find(({ projectSettingsFallback }) => projectSettingsFallback)
+      ?.projectSettingsFallback
+  )
+}

@@ -53,8 +53,6 @@ export const taskPath = (projectId: string, taskId: string) =>
 export const projectUnavailablePath = '/projects?notice=project-unavailable'
 export const projectSettingsPath = (id: string) =>
   '/projects/' + encodeURIComponent(id) + '/settings'
-export const permissionsPath = (id: string) =>
-  '/projects/' + encodeURIComponent(id) + '/permissions'
 export const workflowPath = (id: string) =>
   '/projects/' + encodeURIComponent(id) + '/workflow'
 export const projectHistoryPath = (id: string) =>

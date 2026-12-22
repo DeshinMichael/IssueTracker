@@ -1,4 +1,9 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import {
+  createBrowserRouter,
+  Navigate,
+  replace,
+  type LoaderFunctionArgs,
+} from 'react-router-dom'
 import { ProjectsPage } from '../pages/projects/ProjectsPage'
 import { CreateProjectPage } from '../pages/create-project/CreateProjectPage'
 import { BoardPage } from '../pages/board/BoardPage'
@@ -16,13 +21,18 @@ import { registerAction } from '../pages/register/registerAction'
 import { createProjectAction } from '../pages/create-project/createProjectAction'
 import { SessionError } from '../components/feedback/SessionError'
 import { Status } from '../components/feedback/Status'
-import { loginPath, logoutPath, registerPath } from './paths'
+import {
+  loginPath,
+  logoutPath,
+  projectSettingsPath,
+  registerPath,
+} from './paths'
 import { logoutAction } from './logoutAction'
 import { requireSession, workspaceRouteId } from './session'
 import { Workspace } from './Workspace'
 import { projectsLoader, projectsResourcePath } from './workspaceProjects'
 
-import { features } from './features'
+import { features, projectSettingsFeature } from './features'
 import {
   ProjectMembers,
   membersLoader,
@@ -35,6 +45,9 @@ const TaskPage = taskFeature?.Page ?? TaskDetailsPage
 const MembersProvider = features.find(
   ({ MembersProvider }) => MembersProvider,
 )?.MembersProvider
+
+const settings = projectSettingsFeature()
+const SettingsPage = settings?.Page
 
 export const router = createBrowserRouter([
   ...features.flatMap(({ publicRoutes }) => publicRoutes ?? []),
@@ -73,6 +86,23 @@ export const router = createBrowserRouter([
         loader: membersFeature?.loader ?? membersLoader,
         action: membersFeature?.action,
       },
+      ...(SettingsPage
+        ? [
+            {
+              path: '/projects/:id/settings',
+              element: <SettingsPage />,
+              loader: settings?.loader,
+              action: settings?.action,
+            },
+            {
+              path: '/projects/:id/permissions',
+              loader: ({ params }: LoaderFunctionArgs) => {
+                if (!params.id) throw new Response(null, { status: 404 })
+                return replace(projectSettingsPath(params.id))
+              },
+            },
+          ]
+        : []),
       ...features.flatMap(({ routes }) => routes ?? []),
       {
         path: '/projects/:id/tasks/new',
