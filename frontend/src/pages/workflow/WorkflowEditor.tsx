@@ -12,7 +12,7 @@ import {
 } from '../../api/workflow'
 import { loginPathFor } from '../../app/paths'
 import { WorkflowColumnsEditor } from './WorkflowColumnsEditor'
-import { WorkflowGraph } from './WorkflowGraph'
+import { taskCountLabel, WorkflowGraph } from './WorkflowGraph'
 import { WorkflowTransitionsEditor } from './WorkflowTransitionsEditor'
 import {
   colorsForSavedColumns,
@@ -100,10 +100,22 @@ export function WorkflowEditor({
     (panel.kind === 'return' ? panel.id : undefined)
   const selectedEdge = edge?.id ?? focusedEdge?.id
   const counts = new Map<string, number>()
+  const transferCounts = new Map<string, number>()
+  const retained = new Set(draft.columns.map(({ id }) => id))
   for (const task of tasks) {
+    if (!retained.has(task.columnId)) {
+      transferCounts.set(
+        task.columnId,
+        (transferCounts.get(task.columnId) ?? 0) + 1,
+      )
+    }
     const columnId = visible.moveOnDelete[task.columnId] ?? task.columnId
     counts.set(columnId, (counts.get(columnId) ?? 0) + 1)
   }
+  const transfers = saved.columns.filter(({ id }) => transferCounts.has(id))
+  const missingTransfer = transfers.some(
+    ({ id }) => !retained.has(draft.moveOnDelete[id]),
+  )
   const nameOf = (id: string) =>
     visible.columns.find((item) => item.id === id)?.name ?? ''
 
@@ -179,6 +191,7 @@ export function WorkflowEditor({
   async function save() {
     if (
       request.current ||
+      missingTransfer ||
       conflict ||
       invalidGraph ||
       !changed ||
@@ -269,6 +282,23 @@ export function WorkflowEditor({
       const serverChanged =
         current && JSON.stringify(current) !== JSON.stringify(saved)
       if (serverChanged) setConflict(current)
+      if (error instanceof ApiError && error.code === 'COLUMN_NOT_EMPTY') {
+        const fresh = await getBoard(projectId, controller.signal).catch(
+          () => undefined,
+        )
+        if (controller.signal.aborted) return
+        if (fresh) setTasks(fresh.tasks)
+        if (!serverChanged) {
+          setShowSaved(false)
+          setFeedback({
+            error: true,
+            message: fresh
+              ? 'Граф не сохранён. В удаляемой колонке появились задачи. Счётчики обновлены.'
+              : 'В удаляемой колонке появились задачи. Не удалось обновить доску. Повторите сохранение.',
+          })
+          return
+        }
+      }
       const invalidReturn =
         error instanceof ApiError && error.code === 'INVALID_RETURN'
       const nameTaken =
@@ -356,6 +386,7 @@ export function WorkflowEditor({
               disabled={
                 pending ||
                 showSaved ||
+                missingTransfer ||
                 Boolean(conflict) ||
                 invalidGraph ||
                 !changed ||
@@ -372,6 +403,52 @@ export function WorkflowEditor({
         <p className="workflow-error" role="alert">
           {feedback.message}
         </p>
+      )}
+      {!showSaved && !conflict && transfers.length > 0 && (
+        <div
+          className={
+            missingTransfer
+              ? 'workflow-error workflow-validation'
+              : 'workflow-validation'
+          }
+        >
+          {role.hasAllPermissions ? (
+            transfers.map(({ id, name }) => (
+              <label key={id} className="workflow-field">
+                Куда перенести задачи из «{name}» (
+                {taskCountLabel(transferCounts.get(id) ?? 0)})
+                <select
+                  value={draft.moveOnDelete[id] ?? ''}
+                  disabled={pending || panel.kind !== 'summary'}
+                  onChange={(event) =>
+                    change({
+                      ...draft,
+                      moveOnDelete: {
+                        ...draft.moveOnDelete,
+                        [id]: event.target.value,
+                      },
+                    })
+                  }
+                >
+                  <option value="" disabled>
+                    Выберите колонку
+                  </option>
+                  {draft.columns.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))
+          ) : (
+            <p>
+              Только администратор может перенести задачи при удалении. Нажмите
+              «Отмена», чтобы сбросить черновик, или попросите администратора
+              освободить колонки и обновите страницу.
+            </p>
+          )}
+        </div>
       )}
       {!showSaved && invalidGraph && (
         <div className="workflow-error workflow-validation" role="alert">

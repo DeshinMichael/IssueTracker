@@ -267,13 +267,12 @@ export function workflowOperations(
   for (const { id } of saved.columns) {
     if (columns.has(id)) continue
     const targetColumnId = draft.moveOnDelete[id]
-    operations.push({
-      type: 'DELETE_COLUMN',
-      data: {
-        columnId: id,
-        ...(targetColumnId ? columnReference('target', targetColumnId) : {}),
-      },
-    })
+    const data: Record<string, unknown> = { columnId: id }
+    if (targetColumnId) {
+      if (isLocal(targetColumnId)) data.targetRef = targetColumnId
+      else data.targetColumnId = targetColumnId
+    }
+    operations.push({ type: 'DELETE_COLUMN', data })
   }
 
   for (const { sourceId, allowedRoleIds } of draft.massReturns) {
