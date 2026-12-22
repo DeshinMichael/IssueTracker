@@ -232,6 +232,8 @@ export function WorkflowGraph({
       position: { x, y },
       type: 'workflowColumn',
       selected: selectedColumn === id,
+      initialWidth: layout.width,
+      initialHeight: columnCardHeight,
       style: { width: layout.width, height: columnCardHeight },
       data: {
         name,

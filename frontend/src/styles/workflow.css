@@ -71,6 +71,7 @@
 
 .workflow-canvas {
   position: relative;
+  --xy-edge-stroke-selected: currentColor;
 }
 
 .workflow-marker-definitions {
