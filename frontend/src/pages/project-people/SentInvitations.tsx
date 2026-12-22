@@ -43,7 +43,7 @@ export function SentInvitations({
                     >
                       {invitationStatus[item.status]}
                     </span>
-                    {!compact && (
+                    {!compact && item.deliveryStatus !== 'SENT' && (
                       <p className="muted">
                         {deliveryStatus[item.deliveryStatus]}
                       </p>
