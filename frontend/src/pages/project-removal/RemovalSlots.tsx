@@ -43,12 +43,7 @@ export function RemoveMember({
   const { userId, canRemove } = useContext(MemberRemoval)
   const self = member.user.id === userId
   if (!self && !canRemove) return null
-  if (member.role.hasAllPermissions && administratorCount === 1)
-    return (
-      <span className="muted removal-member-protection">
-        Нельзя исключить последнего администратора
-      </span>
-    )
+  if (member.role.hasAllPermissions && administratorCount === 1) return null
   return (
     <ConfirmRemoval
       action={membersPath(project.id) + '/remove'}

@@ -1,5 +1,7 @@
-import { Settings } from 'lucide-react'
-import { ProjectSettingsPage } from '../../pages/project-removal/ProjectSettingsPage'
+import {
+  ProjectRemovalSection,
+  ProjectSettingsPage,
+} from '../../pages/project-removal/ProjectSettingsPage'
 import { projectSettingsLoader } from '../../pages/project-removal/projectRemovalLoaders'
 import {
   RemoveMember,
@@ -12,27 +14,18 @@ import {
   removeTaskAction,
 } from '../../pages/project-removal/removalActions'
 import '../../styles/removal.css'
-import { projectSettingsPath } from '../paths'
 import type { Feature } from '../features'
 export default {
   routes: [
-    {
-      path: '/projects/:id/settings',
-      element: <ProjectSettingsPage />,
-      loader: projectSettingsLoader,
-      action: removeProjectAction,
-    },
+    { path: '/projects/:id/settings/remove', action: removeProjectAction },
     { path: '/projects/:id/members/remove', action: removeMemberAction },
     { path: '/projects/:id/tasks/:taskId/remove', action: removeTaskAction },
   ],
-  projectLinks: [
-    {
-      label: 'Настройки проекта',
-      icon: Settings,
-      path: projectSettingsPath,
-      order: 50,
-    },
-  ],
+  projectSettingsFallback: {
+    Page: ProjectSettingsPage,
+    loader: projectSettingsLoader,
+  },
+  ProjectRemoval: ProjectRemovalSection,
   MembersProvider: RemovalProvider,
   MemberAction: RemoveMember,
   TaskAction: RemoveTask,
