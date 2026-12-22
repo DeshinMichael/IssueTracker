@@ -78,17 +78,6 @@ export async function getTaskComments(
   throw new ApiError('Не удалось прочитать комментарии.')
 }
 
-export async function getTaskAssignees(projectId: string, signal: AbortSignal) {
-  const data = await requestJson(projectApi(projectId) + '/members', { signal })
-  if (isRecord(data) && Array.isArray(data.items)) {
-    const users: unknown[] = data.items.map((item: unknown) =>
-      isRecord(item) ? item.user : null,
-    )
-    if (users.every(isAssignee)) return users
-  }
-  throw new ApiError('Не удалось прочитать исполнителей.')
-}
-
 export async function getTaskTagOptions(
   projectId: string,
   signal: AbortSignal,

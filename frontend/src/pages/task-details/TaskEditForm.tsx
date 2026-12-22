@@ -6,7 +6,7 @@ import {
   type TaskDetails,
 } from '../../api/tasks'
 import type { taskDetailsAction } from './taskDetailsAction'
-import { TaskAssigneePicker } from './TaskAssigneePicker'
+import { TaskAssigneePicker } from '../../components/people/TaskAssigneePicker'
 
 export function TaskEditForm({
   task,

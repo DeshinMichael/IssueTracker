@@ -5,11 +5,10 @@ import { ApiError } from '../../api/request'
 import {
   commentPageSize,
   getTaskActions,
-  getTaskAssignees,
   getTaskComments,
   getTaskTagOptions,
 } from '../../api/taskDetails'
-import { getTask } from '../../api/tasks'
+import { getTask, getTaskAssignees } from '../../api/tasks'
 import { loginPathFor } from '../../app/paths'
 
 export async function taskDetailsLoader({

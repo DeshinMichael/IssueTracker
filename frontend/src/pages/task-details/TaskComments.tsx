@@ -90,7 +90,7 @@ export function TaskComments({
         </>
       )}
       {canComment || text ? (
-        <Form method="post" className="task-edit-form">
+        <Form method="post" className="task-edit-form task-comment-compose">
           <label>
             Новый комментарий
             <textarea
