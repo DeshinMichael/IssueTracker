@@ -2,6 +2,7 @@ package ru.nsu.issuetracker.history.model;
 
 public enum EventType {
     PROJECT_CREATED,
+    PROJECT_UPDATED,
     WORKFLOW_UPDATED,
     ROLE_CREATED,
     ROLE_UPDATED,

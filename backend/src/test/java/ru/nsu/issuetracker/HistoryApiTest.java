@@ -77,6 +77,50 @@ class HistoryApiTest extends PostgresTestSupport {
     }
 
     @Test
+    void recordsOneProjectUpdateWithOnlyTheChangedSettings() throws Exception {
+        var project = project();
+        var url = "/api/projects/" + project;
+        var update = "{\"name\":\" Renamed \",\"description\":null}";
+        for (int i = 0; i < 2; i++) {
+            assertThat(perform(user, patch(url).contentType("application/json").content(update)).getStatus()).isEqualTo(200);
+        }
+        var page = readHistory(user, url + "/history?eventType=PROJECT_UPDATED");
+        assertThat(page.get("total").asInt()).isOne();
+        var event = page.at("/items/0");
+        assertThat(event.at("/actor/id").asString()).isEqualTo(user.toString());
+        assertThat(event.get("objectId").asString()).isEqualTo(project.toString());
+        assertThat(event.get("objectName").asString()).isEqualTo("Renamed");
+        assertThat(event.get("taskId").isNull()).isTrue();
+        assertThat(event.get("changes").size()).isEqualTo(2);
+        var changes = json.readTree(jdbc.queryForObject("""
+                SELECT changes::text FROM activity_events WHERE project_id = ? AND event_type = 'PROJECT_UPDATED'
+                """, String.class, project));
+        assertChange(changes, "name", "Project", "Renamed");
+        assertChange(changes, "description", "Details", null);
+
+        assertThat(perform(user, patch(url).contentType("application/json")
+                .content("{\"name\":\"Renamed\",\"description\":\" New \"}")).getStatus()).isEqualTo(200);
+        var latest = readHistory(user, url + "/history?eventType=PROJECT_UPDATED").at("/items/0/changes");
+        assertThat(latest.size()).isOne();
+        assertThat(latest.at("/0/field").asString()).isEqualTo("description");
+        assertThat(latest.at("/0/newValue").asString()).isEqualTo("New");
+        assertThat(readHistory(user, url + "/history?eventType=PROJECT_CREATED")
+                .at("/items/0/objectName").asString()).isEqualTo("Project");
+    }
+
+    @Test
+    void failedProjectUpdateHistoryRollsBackSettingsAndBoardVersion() throws Exception {
+        var project = project();
+        failHistory(true);
+        var response = perform(user, patch("/api/projects/" + project).contentType("application/json")
+                .content("{\"name\":\"New\",\"description\":null}"));
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(jdbc.queryForMap("SELECT name, description, board_version FROM projects WHERE id = ?", project))
+                .containsEntry("name", "Project").containsEntry("description", "Details").containsEntry("board_version", 0L);
+        assertThat(count(project)).isOne();
+    }
+
+    @Test
     void snapshotsAllSavedTaskFieldsAndPreservesThemAfterSourceDeletion() throws Exception {
         var project = project();
         var response = task(project, Map.of("title", " Task ", "description", " Details ", "priority", "HIGH",

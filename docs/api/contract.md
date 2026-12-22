@@ -1026,7 +1026,7 @@
 
 **Типы событий (`eventType`):**
 
-- Проекты: `PROJECT_CREATED`.
+- Проекты: `PROJECT_CREATED`, `PROJECT_UPDATED`. При изменении проекта в одно событие попадают только изменившиеся поля `name` и `description`. Если значения остались прежними, событие не создаётся.
 - Задачи: `TASK_CREATED`, `TASK_UPDATED`, `TASK_MOVED`, `TASK_DELETED`.
 - Комментарии: `COMMENT_ADDED`, `COMMENT_UPDATED`, `COMMENT_DELETED`.
 - Рабочий процесс: `WORKFLOW_UPDATED`.

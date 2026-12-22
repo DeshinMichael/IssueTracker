@@ -2,6 +2,7 @@ package ru.nsu.issuetracker.project.management.service;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -13,6 +14,7 @@ import ru.nsu.issuetracker.history.api.HistoryRequest;
 import ru.nsu.issuetracker.history.api.HistoryResponse;
 import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
+import ru.nsu.issuetracker.history.model.FieldChange;
 import ru.nsu.issuetracker.project.api.InitialWorkflow;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
@@ -87,9 +89,17 @@ public class ProjectService {
     public ProjectSummary update(UUID projectId, UpdateProjectRequest request) {
         var context = access.lockForChange(projectId, ProjectAction.UPDATE_PROJECT, PermissionScope.project(projectId));
         var input = request.normalized(context);
-        if (!context.projectName().equals(input.name()) || !Objects.equals(context.description(), input.description())) {
+        var changes = new ArrayList<FieldChange>();
+        if (!context.projectName().equals(input.name())) {
+            changes.add(history.change("name", context.projectName(), input.name()));
+        }
+        if (!Objects.equals(context.description(), input.description())) {
+            changes.add(history.change("description", context.description(), input.description()));
+        }
+        if (!changes.isEmpty()) {
             projects.getReferenceById(projectId).update(input.name(), input.description());
             projects.advanceBoardVersion(projectId);
+            history.record(EventType.PROJECT_UPDATED, projectId, projectId, input.name(), null, changes);
         }
         return ProjectSummary.from(context, input.name(), input.description());
     }
