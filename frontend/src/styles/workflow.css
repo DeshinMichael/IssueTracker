@@ -465,6 +465,14 @@
   color: var(--muted);
 }
 
+.workflow-validation {
+  margin: 0 0 14px;
+}
+
+.workflow-validation .workflow-field + .workflow-field {
+  margin-top: 12px;
+}
+
 .workflow-validation p {
   margin-top: 4px;
 }
