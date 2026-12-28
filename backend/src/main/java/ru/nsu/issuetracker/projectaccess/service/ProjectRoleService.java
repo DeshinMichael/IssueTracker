@@ -14,7 +14,7 @@ import ru.nsu.issuetracker.project.api.BoardRevision;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
-import ru.nsu.issuetracker.project.exception.ProjectRoleException;
+import ru.nsu.issuetracker.project.exception.ProjectOperationException;
 import ru.nsu.issuetracker.projectaccess.api.RoleInvitations;
 import ru.nsu.issuetracker.projectaccess.dto.CreateRoleRequest;
 import ru.nsu.issuetracker.projectaccess.dto.RoleDetails;
@@ -48,7 +48,7 @@ public class ProjectRoleService {
         var context = access.lockForChange(projectId, ProjectAction.CREATE_ROLE, PermissionScope.project(projectId));
         var input = request.normalized();
         if (roles.nameExists(projectId, input.name())) {
-            throw new ProjectRoleException(409, "ROLE_NAME_ALREADY_EXISTS", "Роль с таким названием уже существует");
+            throw new ProjectOperationException(409, "ROLE_NAME_ALREADY_EXISTS", "Роль с таким названием уже существует");
         }
         var role = roles.saveAndFlush(new ProjectRole(UUID.randomUUID(), projectId, input.name(), input.description(),
                 false, false));
@@ -72,15 +72,15 @@ public class ProjectRoleService {
     public RoleDetails update(UUID projectId, UUID roleId, JsonNode patch) {
         var context = access.lockForChange(projectId, ProjectAction.VIEW_ROLES, PermissionScope.project(projectId));
         var role = roles.findByProjectIdAndId(projectId, roleId)
-                .orElseThrow(() -> new ProjectRoleException(404, "ROLE_NOT_FOUND", "Роль не найдена"));
+                .orElseThrow(() -> new ProjectOperationException(404, "ROLE_NOT_FOUND", "Роль не найдена"));
         if (role.hasAllPermissions() || (role.isSystem() && patch.has("name"))) {
-            throw new ProjectRoleException(403, "SYSTEM_ROLE_IMMUTABLE", "Нельзя изменить системную роль");
+            throw new ProjectOperationException(403, "SYSTEM_ROLE_IMMUTABLE", "Нельзя изменить системную роль");
         }
         if (!patch.isObject() || patch.isEmpty()
                 || !Set.of("name", "description", "permissions").containsAll(patch.propertyNames())
                 || (patch.has("name") && !patch.get("name").isString())
                 || (patch.has("description") && !patch.get("description").isString())) {
-            throw new ProjectRoleException(400, "VALIDATION_ERROR", "Проверьте поля роли");
+            throw new ProjectOperationException(400, "VALIDATION_ERROR", "Проверьте поля роли");
         }
         if (patch.has("name") || patch.has("description")) {
             access.require(projectId, ProjectAction.CREATE_ROLE, PermissionScope.project(projectId));
@@ -89,7 +89,7 @@ public class ProjectRoleService {
                 patch.path("description").asString(role.description()), List.of(), patch.get("permissions"),
                 false, false).normalized();
         if (roles.otherNameExists(projectId, roleId, input.name())) {
-            throw new ProjectRoleException(409, "ROLE_NAME_ALREADY_EXISTS", "Роль с таким названием уже существует");
+            throw new ProjectOperationException(409, "ROLE_NAME_ALREADY_EXISTS", "Роль с таким названием уже существует");
         }
         var before = permissions.get(roleId);
         var after = permissions.update(context, roleId, before, input.permissions());
@@ -116,14 +116,14 @@ public class ProjectRoleService {
     public void delete(UUID projectId, UUID roleId) {
         var context = access.lockForChange(projectId, ProjectAction.CREATE_ROLE, PermissionScope.project(projectId));
         var role = roles.findByProjectIdAndId(projectId, roleId)
-                .orElseThrow(() -> new ProjectRoleException(404, "ROLE_NOT_FOUND", "Роль не найдена"));
+                .orElseThrow(() -> new ProjectOperationException(404, "ROLE_NOT_FOUND", "Роль не найдена"));
         if (role.isSystem()) {
-            throw new ProjectRoleException(403, "SYSTEM_ROLE_IMMUTABLE", "Нельзя удалить системную роль");
+            throw new ProjectOperationException(403, "SYSTEM_ROLE_IMMUTABLE", "Нельзя удалить системную роль");
         }
         var rules = permissions.get(roleId);
         permissions.requireRemoval(context, rules);
         if (roles.isAssigned(projectId, roleId) || invitations.hasActiveInvitation(projectId, roleId)) {
-            throw new ProjectRoleException(409, "ROLE_IN_USE", "Роль назначена участнику или указана в приглашении");
+            throw new ProjectOperationException(409, "ROLE_IN_USE", "Роль назначена участнику или указана в приглашении");
         }
         var snapshot = RoleDetails.from(role, rules);
         roles.delete(role);

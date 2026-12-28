@@ -22,7 +22,7 @@ import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.dto.ProjectSummary;
-import ru.nsu.issuetracker.project.exception.ProjectRoleException;
+import ru.nsu.issuetracker.project.exception.ProjectOperationException;
 import ru.nsu.issuetracker.project.repository.ProjectRepository;
 import ru.nsu.issuetracker.projectaccess.api.RoleInvitations;
 import ru.nsu.issuetracker.projectaccess.entity.ProjectMember;
@@ -100,22 +100,22 @@ public class InvitationService implements RoleInvitations {
     private Invitation create(UUID projectId, CreateInvitation request, String hash) {
         var context = access.lockForChange(projectId, ProjectAction.INVITE_MEMBER, PermissionScope.project(projectId));
         if (!validator.validate(request).isEmpty()) {
-            throw new ProjectRoleException(400, "VALIDATION_ERROR", "Проверьте email");
+            throw new ProjectOperationException(400, "VALIDATION_ERROR", "Проверьте email");
         }
         var role = (request.roleId() == null
                 ? roles.findByProjectIdAndIsSystemTrueAndHasAllPermissionsFalse(projectId)
                 : roles.findByProjectIdAndId(projectId, request.roleId()))
-                .orElseThrow(() -> new ProjectRoleException(404, "ROLE_NOT_FOUND", "Роль не найдена"));
+                .orElseThrow(() -> new ProjectOperationException(404, "ROLE_NOT_FOUND", "Роль не найдена"));
         permissions.requireAssignment(context, role, false);
         var recipient = users.findByEmail(request.email())
-                .orElseThrow(() -> new ProjectRoleException(404, "USER_NOT_FOUND", "Пользователь не найден"));
+                .orElseThrow(() -> new ProjectOperationException(404, "USER_NOT_FOUND", "Пользователь не найден"));
         if (members.existsById(new ProjectMemberId(projectId, recipient.id()))) {
-            throw new ProjectRoleException(409, "MEMBER_ALREADY_EXISTS", "Пользователь уже состоит в проекте");
+            throw new ProjectOperationException(409, "MEMBER_ALREADY_EXISTS", "Пользователь уже состоит в проекте");
         }
         var now = Instant.now();
         invitations.expire(projectId, now);
         if (invitations.hasPending(projectId, request.email())) {
-            throw new ProjectRoleException(409, "INVITATION_ALREADY_EXISTS", "Приглашение уже отправлено");
+            throw new ProjectOperationException(409, "INVITATION_ALREADY_EXISTS", "Приглашение уже отправлено");
         }
         return invitations.save(new Invitation(projects.findById(projectId).orElseThrow(),
                 users.findById(actor.id()).orElseThrow(), recipient, role, hash, now));
@@ -172,12 +172,12 @@ public class InvitationService implements RoleInvitations {
             if (id != null) {
                 throw missing();
             }
-            throw new ProjectRoleException(403, "INVITATION_EMAIL_MISMATCH", "Приглашение адресовано другому пользователю");
+            throw new ProjectOperationException(403, "INVITATION_EMAIL_MISMATCH", "Приглашение адресовано другому пользователю");
         }
         requirePending(invitation);
         var memberId = new ProjectMemberId(projectId, user.id());
         if (members.existsById(memberId)) {
-            throw new ProjectRoleException(409, "MEMBER_ALREADY_EXISTS", "Пользователь уже состоит в проекте");
+            throw new ProjectOperationException(409, "MEMBER_ALREADY_EXISTS", "Пользователь уже состоит в проекте");
         }
         invitation.reply(accept);
         if (!accept) {
@@ -197,12 +197,12 @@ public class InvitationService implements RoleInvitations {
 
     private static void requirePending(Invitation invitation) {
         if (invitation.status(Instant.now()) != InvitationState.PENDING) {
-            throw new ProjectRoleException(409, "CONFLICT_STATE", "Приглашение больше не активно");
+            throw new ProjectOperationException(409, "CONFLICT_STATE", "Приглашение больше не активно");
         }
     }
 
-    private static ProjectRoleException missing() {
-        return new ProjectRoleException(404, "INVITATION_NOT_FOUND", "Приглашение не найдено");
+    private static ProjectOperationException missing() {
+        return new ProjectOperationException(404, "INVITATION_NOT_FOUND", "Приглашение не найдено");
     }
 
     public record ProjectInfo(UUID id, String name, String description) { }

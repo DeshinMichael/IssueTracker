@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.api.ScopeKind;
-import ru.nsu.issuetracker.project.exception.ProjectRoleException;
+import ru.nsu.issuetracker.project.exception.ProjectOperationException;
 import ru.nsu.issuetracker.projectaccess.entity.PermissionRule;
 import tools.jackson.databind.JsonNode;
 
@@ -72,7 +72,7 @@ public class PermissionInput {
         }
     }
 
-    private static ProjectRoleException invalid() {
-        return new ProjectRoleException(400, "VALIDATION_ERROR", "Проверьте правила разрешений");
+    private static ProjectOperationException invalid() {
+        return new ProjectOperationException(400, "VALIDATION_ERROR", "Проверьте правила разрешений");
     }
 }

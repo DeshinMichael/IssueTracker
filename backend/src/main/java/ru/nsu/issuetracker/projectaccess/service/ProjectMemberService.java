@@ -20,7 +20,8 @@ import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.api.ProjectContext;
 import ru.nsu.issuetracker.project.api.ProjectMembershipInitializer;
-import ru.nsu.issuetracker.project.exception.ProjectRoleException;
+import ru.nsu.issuetracker.project.exception.ProjectOperationException;
+import ru.nsu.issuetracker.project.exception.ProjectOperationException.Violation;
 import ru.nsu.issuetracker.project.exception.ProjectValidationException;
 import ru.nsu.issuetracker.projectaccess.api.MemberAssignments;
 import ru.nsu.issuetracker.projectaccess.api.ProjectMembers;
@@ -32,7 +33,6 @@ import ru.nsu.issuetracker.projectaccess.repository.MemberWithRole;
 import ru.nsu.issuetracker.projectaccess.repository.ProjectMemberRepository;
 import ru.nsu.issuetracker.projectaccess.repository.ProjectRoleRepository;
 import ru.nsu.issuetracker.security.api.CurrentActor;
-import ru.nsu.issuetracker.web.ApiError;
 
 @Service
 public class ProjectMemberService implements ProjectMembers, ProjectMembershipInitializer {
@@ -72,7 +72,7 @@ public class ProjectMemberService implements ProjectMembers, ProjectMembershipIn
     public HistoryResponse activity(UUID projectId, UUID userId, HistoryFilter filter) {
         access.require(projectId, ProjectAction.VIEW_MEMBER_ACTIVITY, PermissionScope.project(projectId));
         if (!areMembers(projectId, Set.of(userId))) {
-            throw new ProjectRoleException(404, "MEMBER_NOT_FOUND", "Участник не найден");
+            throw new ProjectOperationException(404, "MEMBER_NOT_FOUND", "Участник не найден");
         }
         return historyQueries.forMember(projectId, userId, filter);
     }
@@ -87,10 +87,10 @@ public class ProjectMemberService implements ProjectMembers, ProjectMembershipIn
     public MemberDetails assignRole(UUID projectId, UUID userId, UUID roleId) {
         var context = access.lockForChange(projectId, ProjectAction.MANAGE_PROJECT_PERMISSIONS, PermissionScope.project(projectId));
         if (roleId == null) {
-            throw new ProjectValidationException(List.of(new ApiError.FieldError("roleId", "REQUIRED", "Укажите роль")));
+            throw new ProjectValidationException(List.of(new Violation("roleId", "REQUIRED", "Укажите роль")));
         }
         var role = roles.findByProjectIdAndId(projectId, roleId)
-                .orElseThrow(() -> new ProjectRoleException(404, "ROLE_NOT_FOUND", "Роль не найдена"));
+                .orElseThrow(() -> new ProjectOperationException(404, "ROLE_NOT_FOUND", "Роль не найдена"));
         var row = assignMembers(context, role, Set.of(userId)).getFirst();
         if (!row.role().id().equals(role.id())) {
             revisions.advanceBoardVersion(projectId);
@@ -103,7 +103,7 @@ public class ProjectMemberService implements ProjectMembers, ProjectMembershipIn
         var action = userId.equals(actor.id()) ? ProjectAction.VIEW_MEMBERS : ProjectAction.REMOVE_MEMBER;
         var context = access.lockForChange(projectId, action, PermissionScope.project(projectId));
         var row = members.findMembers(projectId, Set.of(userId)).stream().findFirst()
-                .orElseThrow(() -> new ProjectRoleException(404, "MEMBER_NOT_FOUND", "Участник не найден"));
+                .orElseThrow(() -> new ProjectOperationException(404, "MEMBER_NOT_FOUND", "Участник не найден"));
         if (row.role().hasAllPermissions()) {
             if (!context.hasAllPermissions()) {
                 throw new AccessDeniedException("Administrator required");
@@ -121,7 +121,7 @@ public class ProjectMemberService implements ProjectMembers, ProjectMembershipIn
 
     private void requireRemainingAdmin(UUID projectId, long removed) {
         if (removed >= members.countAdmins(projectId)) {
-            throw new ProjectRoleException(409, "LAST_PROJECT_ADMIN", "В проекте должен остаться администратор");
+            throw new ProjectOperationException(409, "LAST_PROJECT_ADMIN", "В проекте должен остаться администратор");
         }
     }
 
@@ -135,7 +135,7 @@ public class ProjectMemberService implements ProjectMembers, ProjectMembershipIn
         var projectId = role.projectId();
         var rows = members.findMembers(projectId, userIds);
         if (rows.size() != userIds.size()) {
-            throw new ProjectRoleException(404, "MEMBER_NOT_FOUND", "Участник не найден");
+            throw new ProjectOperationException(404, "MEMBER_NOT_FOUND", "Участник не найден");
         }
         long demotions = rows.stream().filter(row -> row.role().hasAllPermissions()).count();
         permissions.requireAssignment(context, role, demotions > 0);

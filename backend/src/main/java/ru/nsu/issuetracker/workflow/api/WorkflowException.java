@@ -1,25 +1,19 @@
 package ru.nsu.issuetracker.workflow.api;
 
 import java.util.List;
-import ru.nsu.issuetracker.web.ApiError;
+import ru.nsu.issuetracker.project.exception.ProjectOperationException;
 
-public class WorkflowException extends RuntimeException {
-    private final int status;
-    private final ApiError error;
-
+public class WorkflowException extends ProjectOperationException {
     public WorkflowException(int status, String code, String message) {
-        this(status, new ApiError(code, message, List.of()));
+        super(status, code, message);
     }
 
-    private WorkflowException(int status, ApiError error) {
-        super(error.message());
-        this.status = status;
-        this.error = error;
+    private WorkflowException(Violation violation) {
+        super(400, "VALIDATION_ERROR", "Проверьте данные", List.of(violation));
     }
 
     public static WorkflowException invalid(String field, String code) {
-        var detail = new ApiError.FieldError(field, code, "Проверьте значение поля");
-        return new WorkflowException(400, new ApiError("VALIDATION_ERROR", "Проверьте данные", List.of(detail)));
+        return new WorkflowException(new Violation(field, code, "Проверьте значение поля"));
     }
 
     public static WorkflowException badRequest() {
@@ -29,7 +23,4 @@ public class WorkflowException extends RuntimeException {
     public static WorkflowException invalidReturn() {
         return new WorkflowException(422, "INVALID_RETURN", "Нет прямого пути для возврата");
     }
-
-    public int status() { return status; }
-    public ApiError error() { return error; }
 }

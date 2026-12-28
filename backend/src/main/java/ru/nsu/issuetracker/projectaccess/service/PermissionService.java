@@ -16,7 +16,7 @@ import ru.nsu.issuetracker.project.api.ProjectContext;
 import ru.nsu.issuetracker.project.api.ScopeKind;
 import ru.nsu.issuetracker.project.api.WorkflowPermissions;
 import ru.nsu.issuetracker.project.api.WorkflowScopes;
-import ru.nsu.issuetracker.project.exception.ProjectRoleException;
+import ru.nsu.issuetracker.project.exception.ProjectOperationException;
 import ru.nsu.issuetracker.projectaccess.dto.PermissionInput;
 import ru.nsu.issuetracker.projectaccess.entity.PermissionMatrix;
 import ru.nsu.issuetracker.projectaccess.entity.PermissionRule;
@@ -81,7 +81,7 @@ public class PermissionService implements WorkflowPermissions {
         var scope = resolve(project, rule);
         var users = rule.userRestrictions();
         if (!users.isEmpty() && members.countByIdProjectIdAndIdUserIdIn(project, users) != users.size()) {
-            throw new ProjectRoleException(404, "MEMBER_NOT_FOUND", "Участник не найден");
+            throw new ProjectOperationException(404, "MEMBER_NOT_FOUND", "Участник не найден");
         }
         if (context.hasAllPermissions()) {
             return;
@@ -129,7 +129,7 @@ public class PermissionService implements WorkflowPermissions {
         }
         if (rule.scopeType() == ScopeKind.COLUMN && workflows.containsColumn(project, id)) {
             if (rule.action() == ProjectAction.CREATE_TASK && !workflows.isInitialColumn(project, id)) {
-                throw new ProjectRoleException(400, "VALIDATION_ERROR", "Укажите стартовую колонку");
+                throw new ProjectOperationException(400, "VALIDATION_ERROR", "Укажите стартовую колонку");
             }
             return PermissionScope.column(project, id);
         }
@@ -139,7 +139,7 @@ public class PermissionService implements WorkflowPermissions {
                 return PermissionScope.transition(project, id, source.get());
             }
         }
-        throw new ProjectRoleException(404, rule.scopeType() + "_NOT_FOUND", "Объект не найден в проекте");
+        throw new ProjectOperationException(404, rule.scopeType() + "_NOT_FOUND", "Объект не найден в проекте");
     }
 
     @Override
@@ -172,13 +172,13 @@ public class PermissionService implements WorkflowPermissions {
                 after.removeIf(rule -> rule.action() == ProjectAction.MOVE_TASK && rule.scopeType() == ScopeKind.TRANSITION
                         && rule.scopeId().equals(transition.resourceId()));
                 if (new PermissionMatrix(after).includes(ProjectAction.MOVE_TASK, transition)) {
-                    throw new ProjectRoleException(400, "VALIDATION_ERROR", "Роль имеет право проекта или колонки");
+                    throw new ProjectOperationException(400, "VALIDATION_ERROR", "Роль имеет право проекта или колонки");
                 }
             }
             changes.put(role.id(), after);
         }
         if (!unknown.isEmpty()) {
-            throw new ProjectRoleException(404, "ROLE_NOT_FOUND", "Роль не найдена");
+            throw new ProjectOperationException(404, "ROLE_NOT_FOUND", "Роль не найдена");
         }
         if (changes.isEmpty()) {
             return;

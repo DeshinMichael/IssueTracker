@@ -2,9 +2,7 @@ package ru.nsu.issuetracker.workflow.controller;
 
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -14,9 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import ru.nsu.issuetracker.web.ApiError;
 import ru.nsu.issuetracker.workflow.api.WorkflowBoard;
-import ru.nsu.issuetracker.workflow.api.WorkflowException;
 import ru.nsu.issuetracker.workflow.dto.WorkflowDetails;
 import ru.nsu.issuetracker.workflow.dto.WorkflowInput;
 import ru.nsu.issuetracker.workflow.service.WorkflowEditor;
@@ -85,10 +81,5 @@ public class WorkflowController {
     @PostMapping("/batch")
     public WorkflowDetails batch(@PathVariable UUID projectId, @RequestBody JsonNode data) {
         return editor.batch(projectId, new WorkflowInput(data));
-    }
-
-    @ExceptionHandler(WorkflowException.class)
-    ResponseEntity<ApiError> error(WorkflowException error) {
-        return ResponseEntity.status(error.status()).body(error.error());
     }
 }

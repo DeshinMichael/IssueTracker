@@ -26,11 +26,11 @@ import ru.nsu.issuetracker.project.dto.ProjectSummary;
 import ru.nsu.issuetracker.project.dto.UpdateProjectRequest;
 import ru.nsu.issuetracker.project.entity.Project;
 import ru.nsu.issuetracker.project.exception.InvalidConfirmationException;
+import ru.nsu.issuetracker.project.exception.ProjectOperationException.Violation;
 import ru.nsu.issuetracker.project.exception.ProjectValidationException;
 import ru.nsu.issuetracker.project.repository.ProjectDeletionRepository;
 import ru.nsu.issuetracker.project.repository.ProjectRepository;
 import ru.nsu.issuetracker.security.api.CurrentActor;
-import ru.nsu.issuetracker.web.ApiError;
 
 @Service
 public class ProjectService {
@@ -100,7 +100,7 @@ public class ProjectService {
     public void delete(UUID projectId, String confirmationName) {
         var project = access.lockForChange(projectId, ProjectAction.DELETE_PROJECT, PermissionScope.project(projectId));
         if (confirmationName == null || confirmationName.isEmpty()) {
-            throw new ProjectValidationException(List.of(new ApiError.FieldError(
+            throw new ProjectValidationException(List.of(new Violation(
                     "confirmationName", "REQUIRED", "Введите название проекта")));
         }
         if (!project.projectName().equals(confirmationName)) {

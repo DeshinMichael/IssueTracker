@@ -4,16 +4,15 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import ru.nsu.issuetracker.project.exception.InvalidConfirmationException;
 import ru.nsu.issuetracker.history.api.HistoryRequest;
+import ru.nsu.issuetracker.project.exception.InvalidConfirmationException;
 import ru.nsu.issuetracker.project.exception.ProjectNotFoundException;
-import ru.nsu.issuetracker.project.exception.ProjectValidationException;
-import ru.nsu.issuetracker.project.exception.ProjectRoleException;
+import ru.nsu.issuetracker.project.exception.ProjectOperationException;
 import ru.nsu.issuetracker.web.ApiError;
 
 @RestControllerAdvice(basePackages = {
@@ -23,12 +22,6 @@ import ru.nsu.issuetracker.web.ApiError;
 public class ProjectExceptionHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(ProjectExceptionHandler.class);
 
-    @ExceptionHandler(ProjectValidationException.class)
-    ResponseEntity<ApiError> validation(ProjectValidationException error) {
-        return ResponseEntity.badRequest().body(new ApiError(
-                "VALIDATION_ERROR", "Проверьте поля формы", error.errors()));
-    }
-
     @ExceptionHandler({HistoryRequest.InvalidQuery.class, HttpMessageNotReadableException.class,
             org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
             HttpMediaTypeNotSupportedException.class})
@@ -37,9 +30,11 @@ public class ProjectExceptionHandler {
                 "INVALID_REQUEST", "Некорректный запрос", List.of()));
     }
 
-    @ExceptionHandler(ProjectRoleException.class)
-    ResponseEntity<ApiError> roleError(ProjectRoleException error) {
-        return ResponseEntity.status(error.status()).body(error.error());
+    @ExceptionHandler(ProjectOperationException.class)
+    ResponseEntity<ApiError> operationError(ProjectOperationException error) {
+        var fields = error.violations().stream()
+                .map(v -> new ApiError.FieldError(v.field(), v.code(), v.message())).toList();
+        return ResponseEntity.status(error.status()).body(new ApiError(error.code(), error.getMessage(), fields));
     }
 
     @ExceptionHandler(InvalidConfirmationException.class)
