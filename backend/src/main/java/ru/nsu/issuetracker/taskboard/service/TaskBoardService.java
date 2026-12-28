@@ -16,9 +16,9 @@ import ru.nsu.issuetracker.project.api.ProjectContext;
 import ru.nsu.issuetracker.project.dto.ProjectSummary;
 import ru.nsu.issuetracker.security.api.CurrentActor;
 import ru.nsu.issuetracker.taskboard.dto.ProjectBoard;
+import ru.nsu.issuetracker.taskmanagement.api.TaskCardQueries;
 import ru.nsu.issuetracker.taskmanagement.dto.TaskCard;
 import ru.nsu.issuetracker.taskmanagement.dto.TaskFilter;
-import ru.nsu.issuetracker.taskmanagement.service.TaskReadService;
 import ru.nsu.issuetracker.workflow.api.WorkflowQueries;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -26,11 +26,11 @@ import tools.jackson.databind.json.JsonMapper;
 public class TaskBoardService {
     private final ProjectAccess access;
     private final WorkflowQueries workflows;
-    private final TaskReadService tasks;
+    private final TaskCardQueries tasks;
     private final CurrentActor actor;
     private final JsonMapper json;
 
-    public TaskBoardService(ProjectAccess access, WorkflowQueries workflows, TaskReadService tasks,
+    public TaskBoardService(ProjectAccess access, WorkflowQueries workflows, TaskCardQueries tasks,
             CurrentActor actor, JsonMapper json) {
         this.actor = actor;
         this.json = json;
@@ -42,14 +42,14 @@ public class TaskBoardService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public BoardResult board(UUID projectId, TaskFilter filter, List<String> ifNoneMatch) {
         var context = access.require(projectId, ProjectAction.VIEW_BOARD, PermissionScope.project(projectId));
-        var overdue = filter.overdue() ? tasks.cards(projectId, filter) : List.<TaskCard>of();
+        var overdue = filter.overdue() ? tasks.listTaskCards(projectId, filter) : List.<TaskCard>of();
         var tag = boardTag(context, filter, overdue);
         boolean unchanged = ifNoneMatch.stream().flatMap(value -> ETag.parse(value).stream())
                 .anyMatch(candidate -> candidate.isWildcard() || candidate.compare(tag, false));
         if (unchanged) {
             return new BoardResult(context.boardVersion(), tag.formattedTag(), null);
         }
-        var cards = filter.overdue() ? overdue : tasks.cards(projectId, filter);
+        var cards = filter.overdue() ? overdue : tasks.listTaskCards(projectId, filter);
         var board = new ProjectBoard(ProjectSummary.from(context), workflows.board(projectId), cards);
         return new BoardResult(context.boardVersion(), tag.formattedTag(), board);
     }

@@ -9,17 +9,20 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import ru.nsu.issuetracker.taskmanagement.api.TaskCardQueries;
+import ru.nsu.issuetracker.taskmanagement.api.TaskQueries;
 import ru.nsu.issuetracker.taskmanagement.dto.TaskCard;
 import ru.nsu.issuetracker.taskmanagement.dto.TaskDetails;
 import ru.nsu.issuetracker.taskmanagement.dto.TaskFilter;
 import ru.nsu.issuetracker.taskmanagement.dto.TaskPerson;
 import ru.nsu.issuetracker.taskmanagement.entity.Task;
+import ru.nsu.issuetracker.taskmanagement.exception.TaskException;
 import ru.nsu.issuetracker.taskmanagement.repository.TaskRepository;
 import ru.nsu.issuetracker.user.repository.UserRepository;
 
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
-public class TaskReadService {
+public class TaskReadService implements TaskQueries, TaskCardQueries {
     private final TaskRepository tasks;
     private final UserRepository users;
 
@@ -28,7 +31,14 @@ public class TaskReadService {
         this.users = users;
     }
 
-    public TaskDetails details(Task task) {
+    @Override
+    public Task requireTask(UUID projectId, UUID taskId) {
+        return tasks.findByIdAndProjectId(taskId, projectId)
+                .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
+    }
+
+    @Override
+    public TaskDetails getTaskDetails(Task task) {
         var refs = references(List.of(task));
         return new TaskDetails(task.id(), task.projectId(), task.columnId(), task.title(), task.description(),
                 task.priority(), refs.assignees().getOrDefault(task.id(), List.of()),
@@ -36,7 +46,8 @@ public class TaskReadService {
                 refs.people().get(task.creatorId()), task.createdAt(), task.updatedAt());
     }
 
-    public List<TaskCard> cards(UUID projectId, TaskFilter filter) {
+    @Override
+    public List<TaskCard> listTaskCards(UUID projectId, TaskFilter filter) {
         var found = tasks.findForBoard(projectId, filter);
         if (found.isEmpty()) {
             return List.of();

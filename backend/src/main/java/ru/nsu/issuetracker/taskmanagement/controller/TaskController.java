@@ -1,8 +1,6 @@
 package ru.nsu.issuetracker.taskmanagement.controller;
 
 import java.net.URI;
-import java.util.List;
-import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -21,24 +19,15 @@ import ru.nsu.issuetracker.taskmanagement.dto.MoveTaskRequest;
 import ru.nsu.issuetracker.taskmanagement.dto.TaskDetails;
 import ru.nsu.issuetracker.taskmanagement.dto.TaskRequestIds;
 import ru.nsu.issuetracker.taskmanagement.service.TaskService;
-import ru.nsu.issuetracker.task.tag.entity.Tag;
-import ru.nsu.issuetracker.task.tag.service.TagService;
 import tools.jackson.databind.JsonNode;
 
 @RestController
 @RequestMapping("/api/projects")
 public class TaskController {
     private final TaskService tasks;
-    private final TagService tags;
 
-    public TaskController(TaskService tasks, TagService tags) {
+    public TaskController(TaskService tasks) {
         this.tasks = tasks;
-        this.tags = tags;
-    }
-
-    @GetMapping("/{projectId}/tags")
-    public Map<String, List<Tag>> tags(@PathVariable String projectId) {
-        return Map.of("items", tags.options(TaskRequestIds.parse(projectId)));
     }
 
     @PostMapping("/{projectId}/tasks")

@@ -8,11 +8,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import ru.nsu.issuetracker.history.api.HistoryQueries;
 import ru.nsu.issuetracker.history.api.HistoryFilter;
+import ru.nsu.issuetracker.history.api.HistoryQueries;
 import ru.nsu.issuetracker.history.api.HistoryResponse;
 import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
@@ -22,9 +22,11 @@ import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.PermissionScopes;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
-import ru.nsu.issuetracker.projectaccess.api.ProjectMembers;
 import ru.nsu.issuetracker.project.api.ScopeKind;
+import ru.nsu.issuetracker.projectaccess.api.ProjectMembers;
 import ru.nsu.issuetracker.security.api.CurrentActor;
+import ru.nsu.issuetracker.taskmanagement.api.TaskQueries;
+import ru.nsu.issuetracker.taskmanagement.api.TaskTags;
 import ru.nsu.issuetracker.taskmanagement.dto.CreateTaskRequest;
 import ru.nsu.issuetracker.taskmanagement.dto.MoveTaskRequest;
 import ru.nsu.issuetracker.taskmanagement.dto.TaskDetails;
@@ -32,7 +34,6 @@ import ru.nsu.issuetracker.taskmanagement.dto.TaskPatch;
 import ru.nsu.issuetracker.taskmanagement.entity.Task;
 import ru.nsu.issuetracker.taskmanagement.exception.TaskException;
 import ru.nsu.issuetracker.taskmanagement.repository.TaskRepository;
-import ru.nsu.issuetracker.task.tag.service.TagService;
 import ru.nsu.issuetracker.workflow.api.ColumnTasks;
 import ru.nsu.issuetracker.workflow.api.WorkflowQueries;
 import ru.nsu.issuetracker.workflow.entity.WorkflowColumn;
@@ -47,14 +48,14 @@ public class TaskService implements ColumnTasks {
     private final WorkflowQueries workflows;
     private final ProjectMembers members;
     private final CurrentActor currentUser;
-    private final TaskReadService read;
+    private final TaskQueries read;
     private final HistoryWriter history;
     private final HistoryQueries historyQueries;
-    private final TagService tags;
+    private final TaskTags tags;
 
     public TaskService(TaskRepository tasks, ProjectAccess access, WorkflowQueries workflows,
-            ProjectMembers members, CurrentActor currentUser, TaskReadService read, HistoryWriter history,
-            TagService tags, PermissionScopes permissions, HistoryQueries historyQueries, BoardRevision revisions) {
+            ProjectMembers members, CurrentActor currentUser, TaskQueries read, HistoryWriter history,
+            TaskTags tags, PermissionScopes permissions, HistoryQueries historyQueries, BoardRevision revisions) {
         this.permissions = permissions;
         this.tasks = tasks;
         this.tags = tags;
@@ -79,13 +80,13 @@ public class TaskService implements ColumnTasks {
         }
         if (!input.tags().isEmpty()) {
             access.require(projectId, ProjectAction.ADD_TAG, PermissionScope.column(projectId, column.id()));
-            tags.addMissing(projectId, input.tags());
+            tags.findOrCreate(projectId, input.tags());
         }
         var task = new Task(UUID.randomUUID(), projectId, column.workflowId(), column.id(), currentUser.id(),
                 input.title(), input.description(), input.priority(), input.dueDate(),
                 tasks.nextPosition(column.id()), Instant.now().truncatedTo(ChronoUnit.MICROS),
                 input.assigneeIds(), input.tags());
-        var details = read.details(tasks.saveAndFlush(task));
+        var details = read.getTaskDetails(tasks.saveAndFlush(task));
         revisions.advanceBoardVersion(projectId);
         history.record(EventType.TASK_CREATED, projectId, task.id(), task.title(), task.id(), List.of(
                 history.change("title", null, details.title()),
@@ -106,19 +107,17 @@ public class TaskService implements ColumnTasks {
 
     @Transactional(readOnly = true)
     public TaskDetails get(UUID projectId, UUID taskId) {
-        return read.details(requireTask(projectId, taskId));
+        return read.getTaskDetails(requireTask(projectId, taskId));
     }
 
     private Task requireTask(UUID projectId, UUID taskId) {
         access.require(projectId, ProjectAction.VIEW_TASK, PermissionScope.task(projectId, taskId));
-        return tasks.findByIdAndProjectId(taskId, projectId)
-                .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
+        return read.requireTask(projectId, taskId);
     }
 
     private Task lockTask(UUID projectId, UUID taskId) {
         access.lockForChange(projectId, ProjectAction.VIEW_TASK, PermissionScope.task(projectId, taskId));
-        return tasks.findByIdAndProjectId(taskId, projectId)
-                .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
+        return read.requireTask(projectId, taskId);
     }
 
     @Transactional
@@ -147,7 +146,7 @@ public class TaskService implements ColumnTasks {
             access.require(projectId, ProjectAction.ADD_TAG, scope);
         }
         patch.checkVersion(task.updatedAt());
-        var before = read.details(task);
+        var before = read.getTaskDetails(task);
         var input = patch.normalized(before);
         if (!members.areMembers(projectId, input.assigneeIds())) {
             throw new TaskException(422, "ASSIGNEE_NOT_IN_PROJECT");
@@ -161,7 +160,7 @@ public class TaskService implements ColumnTasks {
             return before;
         }
         if (patch.editsTags()) {
-            tags.addMissing(projectId, input.tags());
+            tags.findOrCreate(projectId, input.tags());
         }
         if (position != task.position()) {
             reorder(task, position);
@@ -169,7 +168,7 @@ public class TaskService implements ColumnTasks {
         task.updateDetails(input.title(), input.description(), input.priority(), input.dueDate(),
                 input.assigneeIds(), input.tags(), task.nextUpdate());
         tasks.flush();
-        var after = read.details(task);
+        var after = read.getTaskDetails(task);
         var changes = new ArrayList<FieldChange>();
         changed(changes, "title", before.title(), after.title());
         changed(changes, "description", before.description(), after.description());
@@ -216,8 +215,7 @@ public class TaskService implements ColumnTasks {
     public TaskDetails move(UUID projectId, UUID taskId, MoveTaskRequest request) {
         access.lockForChange(projectId, ProjectAction.VIEW_TASK, PermissionScope.task(projectId, taskId));
         var input = request.normalized();
-        var task = tasks.findByIdAndProjectId(taskId, projectId)
-                .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
+        var task = read.requireTask(projectId, taskId);
         var source = workflows.column(task.workflowId(), input.expectedColumnId())
                 .orElseThrow(() -> new TaskException(404, "COLUMN_NOT_FOUND"));
         var target = workflows.column(task.workflowId(), input.targetColumnId())
@@ -234,7 +232,7 @@ public class TaskService implements ColumnTasks {
         tasks.deferPositionCheck();
         renumber(tasks.findByProjectIdAndColumnIdOrderByPosition(projectId, source.id()));
         tasks.flush();
-        return read.details(task);
+        return read.getTaskDetails(task);
     }
 
     @Override

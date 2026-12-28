@@ -10,9 +10,10 @@ import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.task.tag.entity.Tag;
 import ru.nsu.issuetracker.task.tag.repository.TagRepository;
+import ru.nsu.issuetracker.taskmanagement.api.TaskTags;
 
 @Service
-public class TagService {
+public class TagService implements TaskTags {
     private final TagRepository tags;
     private final ProjectAccess access;
 
@@ -27,8 +28,9 @@ public class TagService {
         return tags.findByProjectIdOrderByNameAsc(projectId);
     }
 
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void addMissing(UUID projectId, List<String> names) {
+    public void findOrCreate(UUID projectId, List<String> names) {
         if (!names.isEmpty()) {
             tags.addMissing(projectId, names);
         }
