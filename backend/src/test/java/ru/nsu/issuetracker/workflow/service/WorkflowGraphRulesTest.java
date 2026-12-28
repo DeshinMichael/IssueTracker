@@ -3,14 +3,16 @@ package ru.nsu.issuetracker.workflow.service;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import ru.nsu.issuetracker.workflow.api.WorkflowException;
 import ru.nsu.issuetracker.workflow.entity.TransitionKind;
 import ru.nsu.issuetracker.workflow.entity.WorkflowTransition;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static ru.nsu.issuetracker.workflow.entity.TransitionKind.FORWARD;
 import static ru.nsu.issuetracker.workflow.entity.TransitionKind.RETURN;
 
-class WorkflowGraphTest {
+class WorkflowGraphRulesTest {
     private final UUID workflow = UUID.randomUUID();
     private final UUID a = UUID.randomUUID();
     private final UUID b = UUID.randomUUID();
@@ -19,11 +21,11 @@ class WorkflowGraphTest {
 
     @Test
     void traversesCyclesOnceAndIgnoresReturns() {
-        var graph = new WorkflowGraph(List.of(edge(a, b, FORWARD), edge(b, c, FORWARD),
+        var graph = new WorkflowGraphRules(List.of(edge(a, b, FORWARD), edge(b, c, FORWARD),
                 edge(c, a, FORWARD), edge(c, d, FORWARD), edge(d, b, RETURN)));
-        assertThat(graph.predecessors(b)).containsExactlyInAnyOrder(a, c);
-        assertThat(graph.predecessors(UUID.randomUUID())).isEmpty();
-        assertThat(graph.validReturns()).isTrue();
+        assertThat(graph.previousColumns(b)).containsExactlyInAnyOrder(a, c);
+        assertThat(graph.previousColumns(UUID.randomUUID())).isEmpty();
+        graph.validate();
     }
 
     @Test
@@ -34,10 +36,12 @@ class WorkflowGraphTest {
         var cd = edge(c, d, FORWARD);
         var da = edge(d, a, RETURN);
         var db = edge(d, b, RETURN);
-        assertThat(new WorkflowGraph(List.of(ab, ac, bd, cd, da, db)).validReturns()).isTrue();
-        assertThat(new WorkflowGraph(List.of(ab, ac, cd, da)).validReturns()).isTrue();
-        assertThat(new WorkflowGraph(List.of(ab, ac, cd, da, db)).validReturns()).isFalse();
-        assertThat(new WorkflowGraph(List.of(ab, ac, da)).validReturns()).isFalse();
+        new WorkflowGraphRules(List.of(ab, ac, bd, cd, da, db)).validate();
+        new WorkflowGraphRules(List.of(ab, ac, cd, da)).validate();
+        assertThatThrownBy(() -> new WorkflowGraphRules(List.of(ab, ac, cd, da, db)).validate())
+                .isInstanceOf(WorkflowException.class);
+        assertThatThrownBy(() -> new WorkflowGraphRules(List.of(ab, ac, da)).validate())
+                .isInstanceOf(WorkflowException.class);
     }
 
     private WorkflowTransition edge(UUID from, UUID to, TransitionKind kind) {

@@ -184,10 +184,7 @@ public class WorkflowEditor {
 
     private WorkflowDetails finish(Edit edit, UUID objectId, List<FieldChange> changes) {
         var workflow = edit.workflow();
-        var graph = new WorkflowGraph(transitions.findOrderedByWorkflowId(workflow.id()));
-        if (!graph.validReturns()) {
-            throw WorkflowException.invalidReturn();
-        }
+        new WorkflowGraphRules(transitions.findOrderedByWorkflowId(workflow.id())).validate();
         var before = edit.before();
         var after = reader.board(workflow.projectId());
         if (!before.startColumnId().equals(after.startColumnId())) {

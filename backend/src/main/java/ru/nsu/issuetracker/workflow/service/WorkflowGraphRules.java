@@ -7,14 +7,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import ru.nsu.issuetracker.workflow.api.WorkflowException;
 import ru.nsu.issuetracker.workflow.entity.TransitionKind;
 import ru.nsu.issuetracker.workflow.entity.WorkflowTransition;
 
-final class WorkflowGraph {
+final class WorkflowGraphRules {
     private final Map<UUID, Set<UUID>> incoming = new HashMap<>();
     private final Map<UUID, Set<UUID>> returns = new HashMap<>();
 
-    WorkflowGraph(List<WorkflowTransition> edges) {
+    WorkflowGraphRules(List<WorkflowTransition> edges) {
         for (var edge : edges) {
             if (edge.kind() == TransitionKind.FORWARD) {
                 incoming.computeIfAbsent(edge.targetId(), key -> new LinkedHashSet<>()).add(edge.sourceId());
@@ -24,7 +25,7 @@ final class WorkflowGraph {
         }
     }
 
-    Set<UUID> predecessors(UUID source) {
+    Set<UUID> previousColumns(UUID source) {
         var visited = new LinkedHashSet<UUID>();
         var queue = new ArrayDeque<UUID>();
         visited.add(source);
@@ -40,8 +41,11 @@ final class WorkflowGraph {
         return visited;
     }
 
-    boolean validReturns() {
-        return returns.entrySet().stream()
-                .allMatch(entry -> predecessors(entry.getKey()).containsAll(entry.getValue()));
+    void validate() {
+        for (var entry : returns.entrySet()) {
+            if (!previousColumns(entry.getKey()).containsAll(entry.getValue())) {
+                throw WorkflowException.invalidReturn();
+            }
+        }
     }
 }
