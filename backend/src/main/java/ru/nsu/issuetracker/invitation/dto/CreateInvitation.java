@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.project.invitation.dto;
+package ru.nsu.issuetracker.invitation.dto;
 
 import java.util.Locale;
 import java.util.UUID;

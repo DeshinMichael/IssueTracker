@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.project.invitation.service;
+package ru.nsu.issuetracker.invitation.service;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

@@ -15,7 +15,7 @@ import ru.nsu.issuetracker.project.api.BoardRevision;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
-import ru.nsu.issuetracker.project.invitation.repository.InvitationRepository;
+import ru.nsu.issuetracker.invitation.repository.InvitationRepository;
 import ru.nsu.issuetracker.project.exception.ProjectRoleException;
 import ru.nsu.issuetracker.projectaccess.service.ProjectMemberService;
 import ru.nsu.issuetracker.projectaccess.dto.CreateRoleRequest;

@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.project.invitation.controller;
+package ru.nsu.issuetracker.invitation.controller;
 
 import java.util.List;
 import java.util.UUID;
@@ -14,10 +14,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import ru.nsu.issuetracker.project.invitation.dto.CreateInvitation;
-import ru.nsu.issuetracker.project.invitation.dto.ProjectInvitation;
-import ru.nsu.issuetracker.project.invitation.entity.InvitationState;
-import ru.nsu.issuetracker.project.invitation.service.InvitationService;
+import ru.nsu.issuetracker.invitation.dto.CreateInvitation;
+import ru.nsu.issuetracker.invitation.dto.ProjectInvitation;
+import ru.nsu.issuetracker.invitation.entity.InvitationState;
+import ru.nsu.issuetracker.invitation.service.InvitationService;
 import ru.nsu.issuetracker.project.dto.ProjectSummary;
 
 @RestController

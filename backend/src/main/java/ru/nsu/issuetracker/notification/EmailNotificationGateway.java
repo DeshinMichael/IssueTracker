@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.project.invitation.notification;
+package ru.nsu.issuetracker.notification;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -8,9 +8,9 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
-import ru.nsu.issuetracker.project.invitation.entity.DeliveryStatus;
-import ru.nsu.issuetracker.project.invitation.entity.Invitation;
-import ru.nsu.issuetracker.project.invitation.service.InvitationService.Declined;
+import ru.nsu.issuetracker.invitation.entity.DeliveryStatus;
+import ru.nsu.issuetracker.invitation.entity.Invitation;
+import ru.nsu.issuetracker.invitation.service.InvitationService.Declined;
 
 @Component
 public class EmailNotificationGateway implements NotificationGateway {

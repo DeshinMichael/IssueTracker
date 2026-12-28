@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.project.invitation.entity;
+package ru.nsu.issuetracker.invitation.entity;
 
 public enum InvitationState {
     PENDING, ACCEPTED, DECLINED, REVOKED, EXPIRED

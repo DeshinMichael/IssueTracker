@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.project.invitation.service;
+package ru.nsu.issuetracker.invitation.service;
 
 import jakarta.validation.Validator;
 import java.time.Instant;
@@ -13,13 +13,13 @@ import ru.nsu.issuetracker.history.model.EventType;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
-import ru.nsu.issuetracker.project.invitation.dto.CreateInvitation;
-import ru.nsu.issuetracker.project.invitation.dto.ProjectInvitation.Reference;
-import ru.nsu.issuetracker.project.invitation.dto.ProjectInvitation;
-import ru.nsu.issuetracker.project.invitation.entity.Invitation;
-import ru.nsu.issuetracker.project.invitation.entity.InvitationState;
-import ru.nsu.issuetracker.project.invitation.notification.NotificationGateway;
-import ru.nsu.issuetracker.project.invitation.repository.InvitationRepository;
+import ru.nsu.issuetracker.invitation.dto.CreateInvitation;
+import ru.nsu.issuetracker.invitation.dto.ProjectInvitation.Reference;
+import ru.nsu.issuetracker.invitation.dto.ProjectInvitation;
+import ru.nsu.issuetracker.invitation.entity.Invitation;
+import ru.nsu.issuetracker.invitation.entity.InvitationState;
+import ru.nsu.issuetracker.notification.NotificationGateway;
+import ru.nsu.issuetracker.invitation.repository.InvitationRepository;
 import ru.nsu.issuetracker.project.dto.ProjectSummary;
 import ru.nsu.issuetracker.project.exception.ProjectRoleException;
 import ru.nsu.issuetracker.project.repository.ProjectRepository;

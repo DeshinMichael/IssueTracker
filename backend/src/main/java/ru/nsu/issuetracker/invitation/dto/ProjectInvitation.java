@@ -1,10 +1,10 @@
-package ru.nsu.issuetracker.project.invitation.dto;
+package ru.nsu.issuetracker.invitation.dto;
 
 import java.time.Instant;
 import java.util.UUID;
-import ru.nsu.issuetracker.project.invitation.entity.DeliveryStatus;
-import ru.nsu.issuetracker.project.invitation.entity.Invitation;
-import ru.nsu.issuetracker.project.invitation.entity.InvitationState;
+import ru.nsu.issuetracker.invitation.entity.DeliveryStatus;
+import ru.nsu.issuetracker.invitation.entity.Invitation;
+import ru.nsu.issuetracker.invitation.entity.InvitationState;
 
 public record ProjectInvitation(UUID id, UUID projectId, String email, Reference role, Reference invitedBy,
         InvitationState status, DeliveryStatus deliveryStatus, Instant expiresAt, Instant createdAt) {

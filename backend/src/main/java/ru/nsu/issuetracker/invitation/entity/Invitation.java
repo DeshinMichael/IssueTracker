@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.project.invitation.entity;
+package ru.nsu.issuetracker.invitation.entity;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
