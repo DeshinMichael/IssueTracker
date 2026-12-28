@@ -6,11 +6,11 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import ru.nsu.issuetracker.history.api.HistoryQueries;
 import ru.nsu.issuetracker.history.api.HistoryFilter;
+import ru.nsu.issuetracker.history.api.HistoryQueries;
 import ru.nsu.issuetracker.history.api.HistoryResponse;
 import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
@@ -18,22 +18,24 @@ import ru.nsu.issuetracker.project.api.BoardRevision;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
-import ru.nsu.issuetracker.projectaccess.api.ProjectMembers;
 import ru.nsu.issuetracker.project.api.ProjectContext;
-import ru.nsu.issuetracker.projectaccess.service.PermissionService;
+import ru.nsu.issuetracker.project.api.ProjectMembershipInitializer;
 import ru.nsu.issuetracker.project.exception.ProjectRoleException;
 import ru.nsu.issuetracker.project.exception.ProjectValidationException;
+import ru.nsu.issuetracker.projectaccess.api.ProjectMembers;
 import ru.nsu.issuetracker.projectaccess.dto.MemberDetails;
+import ru.nsu.issuetracker.projectaccess.entity.ProjectMember;
+import ru.nsu.issuetracker.projectaccess.entity.ProjectMemberId;
+import ru.nsu.issuetracker.projectaccess.entity.ProjectRole;
 import ru.nsu.issuetracker.projectaccess.repository.MemberWithRole;
 import ru.nsu.issuetracker.projectaccess.repository.ProjectMemberRepository;
-import ru.nsu.issuetracker.projectaccess.entity.ProjectRole;
 import ru.nsu.issuetracker.projectaccess.repository.ProjectRoleRepository;
 import ru.nsu.issuetracker.security.api.CurrentActor;
 import ru.nsu.issuetracker.taskmanagement.service.TaskAssignmentService;
 import ru.nsu.issuetracker.web.ApiError;
 
 @Service
-public class ProjectMemberService implements ProjectMembers {
+public class ProjectMemberService implements ProjectMembers, ProjectMembershipInitializer {
     private final ProjectMemberRepository members;
     private final ProjectAccess access;
     private final BoardRevision revisions;
@@ -58,6 +60,14 @@ public class ProjectMemberService implements ProjectMembers {
         this.revisions = revisions;
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void addCreator(UUID projectId, UUID userId) {
+        var admin = roles.save(new ProjectRole(UUID.randomUUID(), projectId, "Администратор", true));
+        roles.save(new ProjectRole(UUID.randomUUID(), projectId, "Участник", false));
+        members.save(new ProjectMember(new ProjectMemberId(projectId, userId), admin.id()));
+    }
+
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public HistoryResponse activity(UUID projectId, UUID userId, HistoryFilter filter) {
         access.require(projectId, ProjectAction.VIEW_MEMBER_ACTIVITY, PermissionScope.project(projectId));
@@ -74,7 +84,7 @@ public class ProjectMemberService implements ProjectMembers {
     }
 
     @Transactional
-    public MemberDetails assign(UUID projectId, UUID userId, UUID roleId) {
+    public MemberDetails assignRole(UUID projectId, UUID userId, UUID roleId) {
         var context = access.lockForChange(projectId, ProjectAction.MANAGE_PROJECT_PERMISSIONS, PermissionScope.project(projectId));
         if (roleId == null) {
             throw new ProjectValidationException(List.of(new ApiError.FieldError("roleId", "REQUIRED", "Укажите роль")));

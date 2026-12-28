@@ -44,9 +44,9 @@ public class ProjectMemberController {
     }
 
     @PatchMapping("/{userId}")
-    public MemberDetails assign(@PathVariable UUID projectId, @PathVariable UUID userId,
+    public MemberDetails assignRole(@PathVariable UUID projectId, @PathVariable UUID userId,
             @RequestBody AssignRoleRequest request) {
-        return service.assign(projectId, userId, request.roleId());
+        return service.assignRole(projectId, userId, request.roleId());
     }
 
     public record AssignRoleRequest(UUID roleId) { }

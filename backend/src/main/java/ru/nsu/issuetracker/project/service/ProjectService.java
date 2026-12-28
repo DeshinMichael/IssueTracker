@@ -19,6 +19,7 @@ import ru.nsu.issuetracker.project.api.InitialWorkflow;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
+import ru.nsu.issuetracker.project.api.ProjectMembershipInitializer;
 import ru.nsu.issuetracker.project.dto.CreateProjectRequest;
 import ru.nsu.issuetracker.project.dto.ProjectList;
 import ru.nsu.issuetracker.project.dto.ProjectSummary;
@@ -28,11 +29,6 @@ import ru.nsu.issuetracker.project.exception.InvalidConfirmationException;
 import ru.nsu.issuetracker.project.exception.ProjectValidationException;
 import ru.nsu.issuetracker.project.repository.ProjectDeletionRepository;
 import ru.nsu.issuetracker.project.repository.ProjectRepository;
-import ru.nsu.issuetracker.projectaccess.entity.ProjectMember;
-import ru.nsu.issuetracker.projectaccess.entity.ProjectMemberId;
-import ru.nsu.issuetracker.projectaccess.repository.ProjectMemberRepository;
-import ru.nsu.issuetracker.projectaccess.entity.ProjectRole;
-import ru.nsu.issuetracker.projectaccess.repository.ProjectRoleRepository;
 import ru.nsu.issuetracker.security.api.CurrentActor;
 import ru.nsu.issuetracker.web.ApiError;
 
@@ -40,8 +36,7 @@ import ru.nsu.issuetracker.web.ApiError;
 public class ProjectService {
     private final ProjectRepository projects;
     private final InitialWorkflow workflows;
-    private final ProjectRoleRepository roles;
-    private final ProjectMemberRepository members;
+    private final ProjectMembershipInitializer membership;
     private final CurrentActor currentUser;
     private final HistoryWriter history;
     private final HistoryQueries historyQueries;
@@ -49,14 +44,13 @@ public class ProjectService {
     private final ProjectDeletionRepository deletion;
 
     public ProjectService(ProjectRepository projects, InitialWorkflow workflows,
-            ProjectRoleRepository roles, ProjectMemberRepository members, CurrentActor currentUser, HistoryWriter history,
+            ProjectMembershipInitializer membership, CurrentActor currentUser, HistoryWriter history,
             ProjectAccess access, ProjectDeletionRepository deletion, HistoryQueries historyQueries) {
         this.access = access;
         this.deletion = deletion;
         this.projects = projects;
         this.workflows = workflows;
-        this.roles = roles;
-        this.members = members;
+        this.membership = membership;
         this.currentUser = currentUser;
         this.history = history;
         this.historyQueries = historyQueries;
@@ -75,14 +69,12 @@ public class ProjectService {
         var project = projects.save(new Project(UUID.randomUUID(), input.name(), input.description(),
                 Instant.now().truncatedTo(ChronoUnit.MICROS)));
         workflows.createForProject(project.id());
-        var role = roles.save(new ProjectRole(UUID.randomUUID(), project.id(), "Администратор", true));
-        roles.save(new ProjectRole(UUID.randomUUID(), project.id(), "Участник", false));
-        members.save(new ProjectMember(new ProjectMemberId(project.id(), userId), role.id()));
+        membership.addCreator(project.id(), userId);
         projects.flush();
         history.record(EventType.PROJECT_CREATED, project.id(), project.id(), project.name(), null, List.of(
                 history.change("name", null, project.name()),
                 history.change("description", null, project.description())));
-        return ProjectSummary.from(project, role);
+        return ProjectSummary.from(projects.findAccessibleProject(project.id(), userId).orElseThrow());
     }
 
     @Transactional
@@ -121,7 +113,7 @@ public class ProjectService {
     @Transactional(readOnly = true)
     public ProjectList list() {
         return new ProjectList(projects.findAccessibleProjects(currentUser.id()).stream()
-                .map(access -> ProjectSummary.from(access.project(), access.role()))
+                .map(ProjectSummary::from)
                 .toList());
     }
 }

@@ -180,7 +180,8 @@ public class InvitationService {
         projects.advanceBoardVersion(projectId);
         history.record(EventType.MEMBER_JOINED, projectId, user.id(), user.displayName(), null,
                 List.of(history.change("roleId", null, role.id()), history.change("roleName", null, role.name())));
-        return ProjectSummary.from(invitation.project(), role);
+        return ProjectSummary.from(invitation.project(),
+                new ProjectSummary.UserRole(role.id(), role.name(), role.hasAllPermissions()));
     }
 
     public record Declined(Invitation invitation) { }

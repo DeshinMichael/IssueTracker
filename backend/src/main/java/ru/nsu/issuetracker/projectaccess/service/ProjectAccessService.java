@@ -59,14 +59,12 @@ public class ProjectAccessService implements ProjectAccess {
                 || (scope.kind() == ScopeKind.PROJECT && !projectId.equals(scope.resourceId()))) {
             throw new AccessDeniedException("Invalid scope");
         }
-        if (!basicAccess && !access.role().hasAllPermissions()
-                && (action.group() == null || !new PermissionMatrix(rules.findByRole(access.role().id()))
+        if (!basicAccess && !access.hasAllPermissions()
+                && (action.group() == null || !new PermissionMatrix(rules.findByRole(access.roleId()))
                         .allows(action, scope, currentUser.id()))) {
             throw new AccessDeniedException("Action is not granted");
         }
-        var project = access.project();
-        return new ProjectContext(project.id(), project.name(), project.description(), project.createdAt(),
-                access.role().id(), access.role().name(), access.role().hasAllPermissions(), project.boardVersion());
+        return access;
     }
 
     @Override

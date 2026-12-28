@@ -4,13 +4,12 @@ import java.time.Instant;
 import java.util.UUID;
 import ru.nsu.issuetracker.project.api.ProjectContext;
 import ru.nsu.issuetracker.project.entity.Project;
-import ru.nsu.issuetracker.projectaccess.entity.ProjectRole;
 
 public record ProjectSummary(UUID id, String name, String description,
         Instant createdAt, UserRole currentUserRole) {
-    public static ProjectSummary from(Project project, ProjectRole role) {
+    public static ProjectSummary from(Project project, UserRole role) {
         return new ProjectSummary(project.id(), project.name(), project.description(),
-                project.createdAt(), new UserRole(role.id(), role.name(), role.hasAllPermissions()));
+                project.createdAt(), role);
     }
 
     public static ProjectSummary from(ProjectContext context) {

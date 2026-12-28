@@ -1,16 +1,17 @@
 package ru.nsu.issuetracker.project.repository;
 
-import java.util.UUID;
+import jakarta.persistence.LockModeType;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.jpa.repository.Lock;
-import jakarta.persistence.LockModeType;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import ru.nsu.issuetracker.project.api.BoardRevision;
+import ru.nsu.issuetracker.project.api.ProjectContext;
 import ru.nsu.issuetracker.project.entity.Project;
 
 public interface ProjectRepository extends JpaRepository<Project, UUID>, BoardRevision {
@@ -28,20 +29,22 @@ public interface ProjectRepository extends JpaRepository<Project, UUID>, BoardRe
     java.util.Optional<Project> lockAccessibleProject(@Param("projectId") UUID projectId, @Param("userId") UUID userId);
 
     @Query("""
-            select new ru.nsu.issuetracker.project.repository.ProjectWithRole(p, r)
+            select new ru.nsu.issuetracker.project.api.ProjectContext(
+                p.id, p.name, p.description, p.createdAt, r.id, r.name, r.hasAllPermissions, p.boardVersion)
             from Project p join ProjectMember m on m.id.projectId = p.id
             join ProjectRole r on r.id = m.roleId and r.projectId = p.id
             where m.id.userId = :userId
             order by p.createdAt desc, p.id desc
             """)
-    List<ProjectWithRole> findAccessibleProjects(@Param("userId") UUID userId);
+    List<ProjectContext> findAccessibleProjects(@Param("userId") UUID userId);
 
     @Query("""
-            select new ru.nsu.issuetracker.project.repository.ProjectWithRole(p, r)
+            select new ru.nsu.issuetracker.project.api.ProjectContext(
+                p.id, p.name, p.description, p.createdAt, r.id, r.name, r.hasAllPermissions, p.boardVersion)
             from Project p join ProjectMember m on m.id.projectId = p.id
             join ProjectRole r on r.id = m.roleId and r.projectId = p.id
             where m.id.userId = :userId and p.id = :projectId
             """)
-    java.util.Optional<ProjectWithRole> findAccessibleProject(
+    java.util.Optional<ProjectContext> findAccessibleProject(
             @Param("projectId") UUID projectId, @Param("userId") UUID userId);
 }
