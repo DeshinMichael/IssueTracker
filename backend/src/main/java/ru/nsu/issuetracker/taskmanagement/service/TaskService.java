@@ -9,7 +9,6 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import ru.nsu.issuetracker.history.api.HistoryFilter;
 import ru.nsu.issuetracker.history.api.HistoryQueries;
@@ -34,14 +33,13 @@ import ru.nsu.issuetracker.taskmanagement.dto.TaskPatch;
 import ru.nsu.issuetracker.taskmanagement.entity.Task;
 import ru.nsu.issuetracker.taskmanagement.exception.TaskException;
 import ru.nsu.issuetracker.taskmanagement.repository.TaskRepository;
-import ru.nsu.issuetracker.workflow.api.ColumnTasks;
 import ru.nsu.issuetracker.workflow.api.WorkflowQueries;
-import ru.nsu.issuetracker.workflow.entity.WorkflowColumn;
 import tools.jackson.databind.JsonNode;
 
 @Service
-public class TaskService implements ColumnTasks {
+public class TaskService {
     private final TaskRepository tasks;
+    private final ColumnTaskRelocationService relocation;
     private final ProjectAccess access;
     private final BoardRevision revisions;
     private final PermissionScopes permissions;
@@ -55,7 +53,9 @@ public class TaskService implements ColumnTasks {
 
     public TaskService(TaskRepository tasks, ProjectAccess access, WorkflowQueries workflows,
             ProjectMembers members, CurrentActor currentUser, TaskQueries read, HistoryWriter history,
-            TaskTags tags, PermissionScopes permissions, HistoryQueries historyQueries, BoardRevision revisions) {
+            TaskTags tags, PermissionScopes permissions, HistoryQueries historyQueries, BoardRevision revisions,
+            ColumnTaskRelocationService relocation) {
+        this.relocation = relocation;
         this.permissions = permissions;
         this.tasks = tasks;
         this.tags = tags;
@@ -227,34 +227,11 @@ public class TaskService implements ColumnTasks {
         access.require(projectId, ProjectAction.MOVE_TASK,
                 PermissionScope.transition(projectId, transition.id(), source.id()));
         revisions.advanceBoardVersion(projectId);
-        move(projectId, task, source, target, tasks.nextPosition(target.id()));
+        relocation.move(projectId, task, source, target, tasks.nextPosition(target.id()));
         tasks.flush();
         tasks.deferPositionCheck();
         renumber(tasks.findByProjectIdAndColumnIdOrderByPosition(projectId, source.id()));
         tasks.flush();
         return read.getTaskDetails(task);
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean occupied(UUID projectId, UUID columnId) {
-        return tasks.existsByProjectIdAndColumnId(projectId, columnId);
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void migrate(UUID projectId, WorkflowColumn source, WorkflowColumn target) {
-        int position = tasks.nextPosition(target.id());
-        for (var task : tasks.findByProjectIdAndColumnIdOrderByPosition(projectId, source.id())) {
-            move(projectId, task, source, target, position++);
-        }
-        tasks.flush();
-    }
-
-    private void move(UUID projectId, Task task, WorkflowColumn source, WorkflowColumn target, int position) {
-        task.moveTo(target.id(), position, task.nextUpdate());
-        history.record(EventType.TASK_MOVED, projectId, task.id(), task.title(), task.id(), List.of(
-                history.change("column", Map.of("id", source.id(), "name", source.name()),
-                        Map.of("id", target.id(), "name", target.name()))));
     }
 }
