@@ -3,7 +3,6 @@ package ru.nsu.issuetracker.projectaccess.dto;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import ru.nsu.issuetracker.projectaccess.dto.PermissionInput;
 import ru.nsu.issuetracker.projectaccess.entity.PermissionRule;
 import ru.nsu.issuetracker.projectaccess.entity.ProjectRole;
 

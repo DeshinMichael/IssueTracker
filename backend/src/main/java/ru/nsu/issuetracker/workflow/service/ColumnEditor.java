@@ -18,7 +18,6 @@ import ru.nsu.issuetracker.workflow.repository.WorkflowTransitionRepository;
 @Component
 class ColumnEditor {
     private final WorkflowColumnRepository columns;
-
     private final WorkflowTransitionRepository transitions;
     private final ColumnTaskRelocation tasks;
     private final WorkflowPermissions permissions;

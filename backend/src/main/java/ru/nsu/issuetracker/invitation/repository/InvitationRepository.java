@@ -8,8 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
-import ru.nsu.issuetracker.notification.DeliveryStatus;
 import ru.nsu.issuetracker.invitation.entity.Invitation;
+import ru.nsu.issuetracker.notification.DeliveryStatus;
 
 public interface InvitationRepository extends JpaRepository<Invitation, UUID> {
     Optional<Invitation> findByTokenHash(String tokenHash);

@@ -9,8 +9,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.util.MultiValueMap;
-import ru.nsu.issuetracker.taskmanagement.dto.TaskFilter;
 import ru.nsu.issuetracker.taskmanagement.dto.TaskFilter.SortBy;
+import ru.nsu.issuetracker.taskmanagement.dto.TaskFilter;
 import ru.nsu.issuetracker.taskmanagement.dto.TaskRequestIds;
 import ru.nsu.issuetracker.taskmanagement.exception.TaskException;
 

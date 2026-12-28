@@ -2,8 +2,8 @@ package ru.nsu.issuetracker.projectaccess.dto;
 
 import java.time.Instant;
 import java.util.UUID;
-import ru.nsu.issuetracker.projectaccess.repository.MemberWithRole;
 import ru.nsu.issuetracker.projectaccess.entity.ProjectRole;
+import ru.nsu.issuetracker.projectaccess.repository.MemberWithRole;
 
 public record MemberDetails(User user, Role role, Instant joinedAt) {
     public record User(UUID id, String email, String name) { }

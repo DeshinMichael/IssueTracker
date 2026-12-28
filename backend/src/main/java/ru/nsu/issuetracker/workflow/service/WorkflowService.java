@@ -108,7 +108,8 @@ public class WorkflowService implements InitialWorkflow, WorkflowQueries {
     public WorkflowBoard.ColumnDetails updateColumns(UUID projectId, UUID id, WorkflowInput input) {
         var edit = begin(projectId);
         var saved = editor.updateColumns(edit.workflow(), id, input);
-        return finish(edit, saved).workflow().columns().stream().filter(c -> c.id().equals(saved)).findFirst().orElseThrow();
+        return finish(edit, saved).workflow().columns().stream()
+                .filter(c -> c.id().equals(saved)).findFirst().orElseThrow();
     }
 
     @Transactional
@@ -122,7 +123,8 @@ public class WorkflowService implements InitialWorkflow, WorkflowQueries {
     public WorkflowBoard.TransitionDetails defineTransition(UUID projectId, UUID id, WorkflowInput input) {
         var edit = begin(projectId);
         var saved = editor.defineTransition(edit.workflow(), id, input);
-        return finish(edit, saved).workflow().transitions().stream().filter(t -> t.id().equals(saved)).findFirst().orElseThrow();
+        return finish(edit, saved).workflow().transitions().stream()
+                .filter(t -> t.id().equals(saved)).findFirst().orElseThrow();
     }
 
     @Transactional
