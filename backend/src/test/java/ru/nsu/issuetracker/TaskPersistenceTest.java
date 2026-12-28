@@ -9,8 +9,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
-import ru.nsu.issuetracker.task.management.entity.Task;
-import ru.nsu.issuetracker.task.management.repository.TaskRepository;
+import ru.nsu.issuetracker.taskmanagement.entity.Task;
+import ru.nsu.issuetracker.taskmanagement.repository.TaskRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

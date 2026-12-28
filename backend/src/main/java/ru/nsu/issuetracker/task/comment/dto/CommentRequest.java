@@ -1,6 +1,6 @@
 package ru.nsu.issuetracker.task.comment.dto;
 
-import ru.nsu.issuetracker.task.management.exception.TaskException;
+import ru.nsu.issuetracker.taskmanagement.exception.TaskException;
 
 public record CommentRequest(String text) {
     public String normalized() {

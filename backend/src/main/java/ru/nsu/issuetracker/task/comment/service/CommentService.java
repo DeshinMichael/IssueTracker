@@ -18,9 +18,9 @@ import ru.nsu.issuetracker.security.api.CurrentActor;
 import ru.nsu.issuetracker.task.comment.dto.CommentRequest;
 import ru.nsu.issuetracker.task.comment.entity.Comment;
 import ru.nsu.issuetracker.task.comment.repository.CommentRepository;
-import ru.nsu.issuetracker.task.management.entity.Task;
-import ru.nsu.issuetracker.task.management.exception.TaskException;
-import ru.nsu.issuetracker.task.management.repository.TaskRepository;
+import ru.nsu.issuetracker.taskmanagement.entity.Task;
+import ru.nsu.issuetracker.taskmanagement.exception.TaskException;
+import ru.nsu.issuetracker.taskmanagement.repository.TaskRepository;
 
 @Service
 public class CommentService {

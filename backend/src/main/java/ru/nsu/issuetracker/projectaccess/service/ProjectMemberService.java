@@ -29,7 +29,7 @@ import ru.nsu.issuetracker.projectaccess.repository.ProjectMemberRepository;
 import ru.nsu.issuetracker.projectaccess.entity.ProjectRole;
 import ru.nsu.issuetracker.projectaccess.repository.ProjectRoleRepository;
 import ru.nsu.issuetracker.security.api.CurrentActor;
-import ru.nsu.issuetracker.task.management.service.TaskAssignmentService;
+import ru.nsu.issuetracker.taskmanagement.service.TaskAssignmentService;
 import ru.nsu.issuetracker.web.ApiError;
 
 @Service
