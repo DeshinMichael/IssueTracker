@@ -9,8 +9,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import ru.nsu.issuetracker.project.management.entity.Project;
-import ru.nsu.issuetracker.project.role.entity.ProjectRole;
+import ru.nsu.issuetracker.project.entity.Project;
+import ru.nsu.issuetracker.projectaccess.entity.ProjectRole;
 import ru.nsu.issuetracker.user.entity.User;
 
 @Entity

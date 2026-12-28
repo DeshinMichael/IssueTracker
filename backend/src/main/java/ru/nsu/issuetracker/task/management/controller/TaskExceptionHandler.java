@@ -10,7 +10,7 @@ import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import ru.nsu.issuetracker.history.api.HistoryRequest;
-import ru.nsu.issuetracker.project.management.exception.ProjectNotFoundException;
+import ru.nsu.issuetracker.project.exception.ProjectNotFoundException;
 import ru.nsu.issuetracker.task.management.exception.TaskException;
 import ru.nsu.issuetracker.web.ApiError;
 import ru.nsu.issuetracker.workflow.api.TransitionNotAllowedException;

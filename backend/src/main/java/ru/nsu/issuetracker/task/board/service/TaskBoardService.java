@@ -13,7 +13,7 @@ import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.api.ProjectContext;
-import ru.nsu.issuetracker.project.management.dto.ProjectSummary;
+import ru.nsu.issuetracker.project.dto.ProjectSummary;
 import ru.nsu.issuetracker.security.api.CurrentActor;
 import ru.nsu.issuetracker.task.board.dto.ProjectBoard;
 import ru.nsu.issuetracker.task.management.dto.TaskCard;

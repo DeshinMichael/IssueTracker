@@ -22,7 +22,7 @@ import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.PermissionScopes;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
-import ru.nsu.issuetracker.project.api.ProjectMembers;
+import ru.nsu.issuetracker.projectaccess.api.ProjectMembers;
 import ru.nsu.issuetracker.project.api.ScopeKind;
 import ru.nsu.issuetracker.security.api.CurrentActor;
 import ru.nsu.issuetracker.task.management.dto.CreateTaskRequest;

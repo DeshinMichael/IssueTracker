@@ -18,7 +18,7 @@ import ru.nsu.issuetracker.project.invitation.dto.CreateInvitation;
 import ru.nsu.issuetracker.project.invitation.dto.ProjectInvitation;
 import ru.nsu.issuetracker.project.invitation.entity.InvitationState;
 import ru.nsu.issuetracker.project.invitation.service.InvitationService;
-import ru.nsu.issuetracker.project.management.dto.ProjectSummary;
+import ru.nsu.issuetracker.project.dto.ProjectSummary;
 
 @RestController
 @RequestMapping("/api")
