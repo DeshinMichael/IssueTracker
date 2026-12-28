@@ -16,7 +16,10 @@ import ru.nsu.issuetracker.project.exception.ProjectValidationException;
 import ru.nsu.issuetracker.project.exception.ProjectRoleException;
 import ru.nsu.issuetracker.web.ApiError;
 
-@RestControllerAdvice(basePackages = {"ru.nsu.issuetracker.project", "ru.nsu.issuetracker.workflow"})
+@RestControllerAdvice(basePackages = {
+        "ru.nsu.issuetracker.project", "ru.nsu.issuetracker.projectaccess",
+        "ru.nsu.issuetracker.invitation", "ru.nsu.issuetracker.workflow"
+})
 public class ProjectExceptionHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(ProjectExceptionHandler.class);
 
