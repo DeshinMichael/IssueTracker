@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import ru.nsu.issuetracker.taskboard.dto.BoardRequest;
-import ru.nsu.issuetracker.taskboard.dto.ProjectBoard;
+import ru.nsu.issuetracker.taskboard.dto.BoardView;
 import ru.nsu.issuetracker.taskboard.service.TaskBoardService;
 import ru.nsu.issuetracker.taskmanagement.dto.TaskRequestIds;
 
@@ -25,7 +25,7 @@ public class TaskBoardController {
     }
 
     @GetMapping("/{projectId}/board")
-    public ResponseEntity<ProjectBoard> board(@PathVariable String projectId,
+    public ResponseEntity<BoardView> board(@PathVariable String projectId,
             @RequestParam MultiValueMap<String, String> query, @RequestHeader HttpHeaders headers) {
         var result = boards.board(TaskRequestIds.parse(projectId), BoardRequest.parse(query),
                 headers.getOrEmpty(HttpHeaders.IF_NONE_MATCH));

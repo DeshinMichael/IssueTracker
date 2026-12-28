@@ -5,4 +5,4 @@ import ru.nsu.issuetracker.project.dto.ProjectSummary;
 import ru.nsu.issuetracker.taskmanagement.dto.TaskCard;
 import ru.nsu.issuetracker.workflow.api.WorkflowBoard;
 
-public record ProjectBoard(ProjectSummary project, WorkflowBoard workflow, List<TaskCard> tasks) { }
+public record BoardView(ProjectSummary project, WorkflowBoard workflow, List<TaskCard> tasks) { }

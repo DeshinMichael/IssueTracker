@@ -14,8 +14,7 @@ import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.api.ProjectContext;
 import ru.nsu.issuetracker.project.dto.ProjectSummary;
-import ru.nsu.issuetracker.security.api.CurrentActor;
-import ru.nsu.issuetracker.taskboard.dto.ProjectBoard;
+import ru.nsu.issuetracker.taskboard.dto.BoardView;
 import ru.nsu.issuetracker.taskmanagement.api.TaskCardQueries;
 import ru.nsu.issuetracker.taskmanagement.dto.TaskCard;
 import ru.nsu.issuetracker.taskmanagement.dto.TaskFilter;
@@ -27,12 +26,10 @@ public class TaskBoardService {
     private final ProjectAccess access;
     private final WorkflowQueries workflows;
     private final TaskCardQueries tasks;
-    private final CurrentActor actor;
     private final JsonMapper json;
 
     public TaskBoardService(ProjectAccess access, WorkflowQueries workflows, TaskCardQueries tasks,
-            CurrentActor actor, JsonMapper json) {
-        this.actor = actor;
+            JsonMapper json) {
         this.json = json;
         this.access = access;
         this.workflows = workflows;
@@ -50,13 +47,13 @@ public class TaskBoardService {
             return new BoardResult(context.boardVersion(), tag.formattedTag(), null);
         }
         var cards = filter.overdue() ? overdue : tasks.listTaskCards(projectId, filter);
-        var board = new ProjectBoard(ProjectSummary.from(context), workflows.board(projectId), cards);
+        var board = new BoardView(ProjectSummary.from(context), workflows.board(projectId), cards);
         return new BoardResult(context.boardVersion(), tag.formattedTag(), board);
     }
 
     private ETag boardTag(ProjectContext context, TaskFilter filter, List<TaskCard> overdue) {
         var ids = overdue.stream().map(TaskCard::id).toList();
-        var key = json.writeValueAsBytes(List.of(context, actor.id(), filter, ids));
+        var key = json.writeValueAsBytes(List.of(context, filter, ids));
         try {
             var hash = MessageDigest.getInstance("SHA-256").digest(key);
             return new ETag(HexFormat.of().formatHex(hash), true);
@@ -65,5 +62,5 @@ public class TaskBoardService {
         }
     }
 
-    public record BoardResult(long version, String etag, ProjectBoard board) { }
+    public record BoardResult(long version, String etag, BoardView board) { }
 }

@@ -30,7 +30,7 @@ public interface ProjectRepository extends JpaRepository<Project, UUID>, BoardRe
 
     @Query("""
             select new ru.nsu.issuetracker.project.api.ProjectContext(
-                p.id, p.name, p.description, p.createdAt, r.id, r.name, r.hasAllPermissions, p.boardVersion)
+                p.id, p.name, p.description, p.createdAt, m.id.userId, r.id, r.name, r.hasAllPermissions, p.boardVersion)
             from Project p join ProjectMember m on m.id.projectId = p.id
             join ProjectRole r on r.id = m.roleId and r.projectId = p.id
             where m.id.userId = :userId
@@ -40,7 +40,7 @@ public interface ProjectRepository extends JpaRepository<Project, UUID>, BoardRe
 
     @Query("""
             select new ru.nsu.issuetracker.project.api.ProjectContext(
-                p.id, p.name, p.description, p.createdAt, r.id, r.name, r.hasAllPermissions, p.boardVersion)
+                p.id, p.name, p.description, p.createdAt, m.id.userId, r.id, r.name, r.hasAllPermissions, p.boardVersion)
             from Project p join ProjectMember m on m.id.projectId = p.id
             join ProjectRole r on r.id = m.roleId and r.projectId = p.id
             where m.id.userId = :userId and p.id = :projectId
