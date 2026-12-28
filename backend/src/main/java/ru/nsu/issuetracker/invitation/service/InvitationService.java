@@ -92,7 +92,7 @@ public class InvitationService implements RoleInvitations {
     }
 
     private ProjectInvitation deliver(Invitation invitation, String token) {
-        var result = notifications.sendLink(invitation, token);
+        var result = notifications.sendLink(invitation.email(), invitation.project().name(), token);
         invitations.finishDelivery(invitation.id(), InvitationToken.hash(token), result);
         return ProjectInvitation.from(invitation, result);
     }
@@ -181,7 +181,8 @@ public class InvitationService implements RoleInvitations {
         }
         invitation.reply(accept);
         if (!accept) {
-            events.publishEvent(new Declined(invitation));
+            events.publishEvent(new NotificationGateway.Declined(invitation.initiator().email(),
+                    invitation.email(), invitation.project().name()));
             return null;
         }
         var role = roles.findByProjectIdAndId(projectId, invitation.roleId()).orElseThrow();
@@ -193,7 +194,6 @@ public class InvitationService implements RoleInvitations {
                 new ProjectSummary.UserRole(role.id(), role.name(), role.hasAllPermissions()));
     }
 
-    public record Declined(Invitation invitation) { }
 
     private static void requirePending(Invitation invitation) {
         if (invitation.status(Instant.now()) != InvitationState.PENDING) {

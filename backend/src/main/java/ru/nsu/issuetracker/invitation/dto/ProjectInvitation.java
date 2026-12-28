@@ -2,7 +2,7 @@ package ru.nsu.issuetracker.invitation.dto;
 
 import java.time.Instant;
 import java.util.UUID;
-import ru.nsu.issuetracker.invitation.entity.DeliveryStatus;
+import ru.nsu.issuetracker.notification.DeliveryStatus;
 import ru.nsu.issuetracker.invitation.entity.Invitation;
 import ru.nsu.issuetracker.invitation.entity.InvitationState;
 

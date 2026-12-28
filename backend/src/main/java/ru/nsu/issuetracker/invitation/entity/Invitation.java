@@ -1,14 +1,15 @@
 package ru.nsu.issuetracker.invitation.entity;
 
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.UUID;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+import ru.nsu.issuetracker.notification.DeliveryStatus;
 import ru.nsu.issuetracker.project.entity.Project;
 import ru.nsu.issuetracker.projectaccess.entity.ProjectRole;
 import ru.nsu.issuetracker.user.entity.User;

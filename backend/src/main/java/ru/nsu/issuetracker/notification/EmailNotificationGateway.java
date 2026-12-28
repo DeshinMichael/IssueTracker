@@ -8,9 +8,6 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
-import ru.nsu.issuetracker.invitation.entity.DeliveryStatus;
-import ru.nsu.issuetracker.invitation.entity.Invitation;
-import ru.nsu.issuetracker.invitation.service.InvitationService.Declined;
 
 @Component
 public class EmailNotificationGateway implements NotificationGateway {
@@ -27,18 +24,17 @@ public class EmailNotificationGateway implements NotificationGateway {
     }
 
     @Override
-    public DeliveryStatus sendLink(Invitation invitation, String token) {
-        return send(invitation.email(), "Приглашение в проект",
-                "Вас пригласили в проект «" + invitation.project().name() + "».\n"
+    public DeliveryStatus sendLink(String recipient, String projectName, String token) {
+        return send(recipient, "Приглашение в проект",
+                "Вас пригласили в проект «" + projectName + "».\n"
                         + frontend + "/invitations/" + token);
     }
 
     @Override
     @TransactionalEventListener
     public void notifyDeclined(Declined event) {
-        var invitation = event.invitation();
-        send(invitation.initiator().email(), "Приглашение отклонено",
-                invitation.email() + " отклонил приглашение в проект «" + invitation.project().name() + "».");
+        send(event.initiatorEmail(), "Приглашение отклонено",
+                event.inviteeEmail() + " отклонил приглашение в проект «" + event.projectName() + "».");
     }
 
     private DeliveryStatus send(String recipient, String subject, String body) {

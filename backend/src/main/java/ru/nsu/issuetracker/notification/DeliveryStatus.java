@@ -1,4 +1,4 @@
-package ru.nsu.issuetracker.invitation.entity;
+package ru.nsu.issuetracker.notification;
 
 public enum DeliveryStatus {
     PENDING, SENT, FAILED
