@@ -15,16 +15,16 @@ import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.api.ProjectContext;
 import ru.nsu.issuetracker.project.api.ScopeKind;
 import ru.nsu.issuetracker.project.api.WorkflowPermissions;
+import ru.nsu.issuetracker.project.api.WorkflowScopes;
 import ru.nsu.issuetracker.project.exception.ProjectRoleException;
-import ru.nsu.issuetracker.projectaccess.repository.ProjectMemberRepository;
 import ru.nsu.issuetracker.projectaccess.dto.PermissionInput;
 import ru.nsu.issuetracker.projectaccess.entity.PermissionMatrix;
 import ru.nsu.issuetracker.projectaccess.entity.PermissionRule;
-import ru.nsu.issuetracker.projectaccess.repository.PermissionRuleRepository;
 import ru.nsu.issuetracker.projectaccess.entity.ProjectRole;
+import ru.nsu.issuetracker.projectaccess.repository.PermissionRuleRepository;
+import ru.nsu.issuetracker.projectaccess.repository.ProjectMemberRepository;
 import ru.nsu.issuetracker.projectaccess.repository.ProjectRoleRepository;
 import ru.nsu.issuetracker.security.api.CurrentActor;
-import ru.nsu.issuetracker.workflow.api.WorkflowQueries;
 import tools.jackson.databind.JsonNode;
 
 @Service
@@ -33,11 +33,11 @@ public class PermissionService implements WorkflowPermissions {
     private final ProjectRoleRepository roles;
     private final PermissionRuleRepository rules;
     private final ProjectMemberRepository members;
-    private final WorkflowQueries workflows;
+    private final WorkflowScopes workflows;
     private final CurrentActor actor;
 
     public PermissionService(PermissionRuleRepository rules, ProjectMemberRepository members,
-            WorkflowQueries workflows, CurrentActor actor, ProjectAccess access, ProjectRoleRepository roles) {
+            WorkflowScopes workflows, CurrentActor actor, ProjectAccess access, ProjectRoleRepository roles) {
         this.access = access;
         this.roles = roles;
         this.rules = rules;
@@ -50,8 +50,8 @@ public class PermissionService implements WorkflowPermissions {
         return rules.findByProject(projectId);
     }
 
-    public List<PermissionRule> read(UUID roleId) {
-        return rules.findByRole(roleId);
+    public List<PermissionRule> get(UUID roleId) {
+        return rules.findByRoleId(roleId);
     }
 
     public List<PermissionRule> update(ProjectContext context, UUID roleId, List<PermissionRule> before, JsonNode input) {
@@ -61,7 +61,7 @@ public class PermissionService implements WorkflowPermissions {
         if (previous.equals(next)) {
             return before;
         }
-        var matrix = new PermissionMatrix(read(context.roleId()));
+        var matrix = new PermissionMatrix(get(context.roleId()));
         for (var rule : before) {
             if (!next.contains(rule)) {
                 checkChange(context, matrix, rule, false);
@@ -95,7 +95,7 @@ public class PermissionService implements WorkflowPermissions {
     }
 
     public void requireRemoval(ProjectContext context, List<PermissionRule> grants) {
-        var matrix = new PermissionMatrix(read(context.roleId()));
+        var matrix = new PermissionMatrix(get(context.roleId()));
         for (var rule : grants) {
             checkChange(context, matrix, rule, false);
         }
@@ -108,8 +108,8 @@ public class PermissionService implements WorkflowPermissions {
         if (target.hasAllPermissions() || demotesAdmin) {
             throw new AccessDeniedException("Administrator required");
         }
-        var matrix = new PermissionMatrix(read(context.roleId()));
-        for (var rule : read(target.id())) {
+        var matrix = new PermissionMatrix(get(context.roleId()));
+        for (var rule : get(target.id())) {
             if (!matrix.canGrant(rule, resolve(context.projectId(), rule), actor.id())) {
                 throw new AccessDeniedException("Cannot delegate role");
             }
@@ -128,7 +128,7 @@ public class PermissionService implements WorkflowPermissions {
             }
         }
         if (rule.scopeType() == ScopeKind.COLUMN && workflows.containsColumn(project, id)) {
-            if (rule.action() == ProjectAction.CREATE_TASK && !workflows.initialColumn(project).id().equals(id)) {
+            if (rule.action() == ProjectAction.CREATE_TASK && !workflows.isInitialColumn(project, id)) {
                 throw new ProjectRoleException(400, "VALIDATION_ERROR", "Укажите стартовую колонку");
             }
             return PermissionScope.column(project, id);

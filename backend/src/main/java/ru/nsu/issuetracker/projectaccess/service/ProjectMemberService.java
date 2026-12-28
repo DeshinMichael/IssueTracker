@@ -22,6 +22,7 @@ import ru.nsu.issuetracker.project.api.ProjectContext;
 import ru.nsu.issuetracker.project.api.ProjectMembershipInitializer;
 import ru.nsu.issuetracker.project.exception.ProjectRoleException;
 import ru.nsu.issuetracker.project.exception.ProjectValidationException;
+import ru.nsu.issuetracker.projectaccess.api.MemberAssignments;
 import ru.nsu.issuetracker.projectaccess.api.ProjectMembers;
 import ru.nsu.issuetracker.projectaccess.dto.MemberDetails;
 import ru.nsu.issuetracker.projectaccess.entity.ProjectMember;
@@ -31,7 +32,6 @@ import ru.nsu.issuetracker.projectaccess.repository.MemberWithRole;
 import ru.nsu.issuetracker.projectaccess.repository.ProjectMemberRepository;
 import ru.nsu.issuetracker.projectaccess.repository.ProjectRoleRepository;
 import ru.nsu.issuetracker.security.api.CurrentActor;
-import ru.nsu.issuetracker.taskmanagement.service.TaskAssignmentService;
 import ru.nsu.issuetracker.web.ApiError;
 
 @Service
@@ -43,12 +43,12 @@ public class ProjectMemberService implements ProjectMembers, ProjectMembershipIn
     private final HistoryWriter history;
     private final HistoryQueries historyQueries;
     private final CurrentActor actor;
-    private final TaskAssignmentService assignments;
+    private final MemberAssignments assignments;
     private final PermissionService permissions;
 
     public ProjectMemberService(ProjectMemberRepository members, ProjectAccess access,
             ProjectRoleRepository roles, HistoryWriter history, PermissionService permissions,
-            CurrentActor actor, TaskAssignmentService assignments, HistoryQueries historyQueries, BoardRevision revisions) {
+            CurrentActor actor, MemberAssignments assignments, HistoryQueries historyQueries, BoardRevision revisions) {
         this.actor = actor;
         this.assignments = assignments;
         this.permissions = permissions;

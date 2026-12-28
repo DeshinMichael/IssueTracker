@@ -1,6 +1,5 @@
 package ru.nsu.issuetracker.projectaccess.service;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -15,20 +14,18 @@ import ru.nsu.issuetracker.project.api.BoardRevision;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
-import ru.nsu.issuetracker.invitation.repository.InvitationRepository;
 import ru.nsu.issuetracker.project.exception.ProjectRoleException;
-import ru.nsu.issuetracker.projectaccess.service.ProjectMemberService;
+import ru.nsu.issuetracker.projectaccess.api.RoleInvitations;
 import ru.nsu.issuetracker.projectaccess.dto.CreateRoleRequest;
 import ru.nsu.issuetracker.projectaccess.dto.RoleDetails;
 import ru.nsu.issuetracker.projectaccess.entity.ProjectRole;
 import ru.nsu.issuetracker.projectaccess.repository.ProjectRoleRepository;
-import ru.nsu.issuetracker.projectaccess.service.PermissionService;
 import tools.jackson.databind.JsonNode;
 
 @Service
 public class ProjectRoleService {
     private final ProjectRoleRepository roles;
-    private final InvitationRepository invitations;
+    private final RoleInvitations invitations;
     private final ProjectAccess access;
     private final BoardRevision revisions;
     private final ProjectMemberService members;
@@ -36,7 +33,7 @@ public class ProjectRoleService {
     private final PermissionService permissions;
 
     public ProjectRoleService(ProjectRoleRepository roles, ProjectAccess access, ProjectMemberService members,
-            HistoryWriter history, PermissionService permissions, InvitationRepository invitations, BoardRevision revisions) {
+            HistoryWriter history, PermissionService permissions, RoleInvitations invitations, BoardRevision revisions) {
         this.invitations = invitations;
         this.permissions = permissions;
         this.members = members;
@@ -94,7 +91,7 @@ public class ProjectRoleService {
         if (roles.otherNameExists(projectId, roleId, input.name())) {
             throw new ProjectRoleException(409, "ROLE_NAME_ALREADY_EXISTS", "Роль с таким названием уже существует");
         }
-        var before = permissions.read(roleId);
+        var before = permissions.get(roleId);
         var after = permissions.update(context, roleId, before, input.permissions());
         var changes = new ArrayList<FieldChange>();
         if (!role.name().equals(input.name())) {
@@ -123,10 +120,9 @@ public class ProjectRoleService {
         if (role.isSystem()) {
             throw new ProjectRoleException(403, "SYSTEM_ROLE_IMMUTABLE", "Нельзя удалить системную роль");
         }
-        var rules = permissions.read(roleId);
+        var rules = permissions.get(roleId);
         permissions.requireRemoval(context, rules);
-        invitations.expire(projectId, Instant.now());
-        if (roles.isAssigned(projectId, roleId) || invitations.hasPendingRole(projectId, roleId)) {
+        if (roles.isAssigned(projectId, roleId) || invitations.hasActiveInvitation(projectId, roleId)) {
             throw new ProjectRoleException(409, "ROLE_IN_USE", "Роль назначена участнику или указана в приглашении");
         }
         var snapshot = RoleDetails.from(role, rules);

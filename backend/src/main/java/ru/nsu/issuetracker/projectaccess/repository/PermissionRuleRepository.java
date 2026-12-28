@@ -22,7 +22,7 @@ public class PermissionRuleRepository {
         this.jdbc = jdbc;
     }
 
-    public List<PermissionRule> findByRole(UUID roleId) {
+    public List<PermissionRule> findByRoleId(UUID roleId) {
         return jdbc.query("""
                 SELECT action, scope_type, scope_id, user_restrictions FROM permission_rules
                 WHERE role_id = ? ORDER BY action, scope_type, scope_id

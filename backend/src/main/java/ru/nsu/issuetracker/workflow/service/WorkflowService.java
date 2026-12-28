@@ -9,10 +9,11 @@ import org.springframework.transaction.annotation.Transactional;
 import ru.nsu.issuetracker.project.api.InitialWorkflow;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
+import ru.nsu.issuetracker.project.api.ProjectAction;
+import ru.nsu.issuetracker.project.api.WorkflowScopes;
 import ru.nsu.issuetracker.workflow.api.TransitionNotAllowedException;
 import ru.nsu.issuetracker.workflow.api.WorkflowBoard;
 import ru.nsu.issuetracker.workflow.api.WorkflowQueries;
-import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.workflow.dto.WorkflowDetails;
 import ru.nsu.issuetracker.workflow.entity.TransitionKind;
 import ru.nsu.issuetracker.workflow.entity.Workflow;
@@ -24,7 +25,7 @@ import ru.nsu.issuetracker.workflow.repository.WorkflowTransitionRepository;
 
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
-public class WorkflowService implements InitialWorkflow, WorkflowQueries {
+public class WorkflowService implements InitialWorkflow, WorkflowQueries, WorkflowScopes {
     private final WorkflowRepository workflows;
     private final WorkflowColumnRepository columns;
     private final WorkflowTransitionRepository transitions;
@@ -80,6 +81,11 @@ public class WorkflowService implements InitialWorkflow, WorkflowQueries {
     @Override
     public Optional<WorkflowColumn> column(UUID workflowId, UUID columnId) {
         return columns.findByIdAndWorkflowId(columnId, workflowId);
+    }
+
+    @Override
+    public boolean isInitialColumn(UUID projectId, UUID columnId) {
+        return workflows.findByProjectId(projectId).map(w -> columnId.equals(w.startColumnId())).orElse(false);
     }
 
     @Override

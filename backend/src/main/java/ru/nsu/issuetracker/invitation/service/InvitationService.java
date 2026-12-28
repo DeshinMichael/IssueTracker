@@ -6,33 +6,35 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
+import ru.nsu.issuetracker.invitation.dto.CreateInvitation;
+import ru.nsu.issuetracker.invitation.dto.ProjectInvitation;
+import ru.nsu.issuetracker.invitation.dto.ProjectInvitation.Reference;
+import ru.nsu.issuetracker.invitation.entity.Invitation;
+import ru.nsu.issuetracker.invitation.entity.InvitationState;
+import ru.nsu.issuetracker.invitation.repository.InvitationRepository;
+import ru.nsu.issuetracker.notification.NotificationGateway;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAccess;
 import ru.nsu.issuetracker.project.api.ProjectAction;
-import ru.nsu.issuetracker.invitation.dto.CreateInvitation;
-import ru.nsu.issuetracker.invitation.dto.ProjectInvitation.Reference;
-import ru.nsu.issuetracker.invitation.dto.ProjectInvitation;
-import ru.nsu.issuetracker.invitation.entity.Invitation;
-import ru.nsu.issuetracker.invitation.entity.InvitationState;
-import ru.nsu.issuetracker.notification.NotificationGateway;
-import ru.nsu.issuetracker.invitation.repository.InvitationRepository;
 import ru.nsu.issuetracker.project.dto.ProjectSummary;
 import ru.nsu.issuetracker.project.exception.ProjectRoleException;
 import ru.nsu.issuetracker.project.repository.ProjectRepository;
+import ru.nsu.issuetracker.projectaccess.api.RoleInvitations;
 import ru.nsu.issuetracker.projectaccess.entity.ProjectMember;
 import ru.nsu.issuetracker.projectaccess.entity.ProjectMemberId;
 import ru.nsu.issuetracker.projectaccess.repository.ProjectMemberRepository;
-import ru.nsu.issuetracker.projectaccess.service.PermissionService;
 import ru.nsu.issuetracker.projectaccess.repository.ProjectRoleRepository;
+import ru.nsu.issuetracker.projectaccess.service.PermissionService;
 import ru.nsu.issuetracker.security.api.CurrentActor;
 import ru.nsu.issuetracker.user.repository.UserRepository;
 
 @Service
-public class InvitationService {
+public class InvitationService implements RoleInvitations {
     private final InvitationRepository invitations;
     private final ProjectAccess access;
     private final PermissionService permissions;
@@ -64,6 +66,13 @@ public class InvitationService {
         this.actor = actor;
         this.validator = validator;
         this.events = events;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean hasActiveInvitation(UUID projectId, UUID roleId) {
+        invitations.expire(projectId, Instant.now());
+        return invitations.hasPendingRole(projectId, roleId);
     }
 
     public ProjectInvitation invite(UUID projectId, CreateInvitation request) {

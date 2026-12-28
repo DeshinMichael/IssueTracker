@@ -9,12 +9,13 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import ru.nsu.issuetracker.history.api.HistoryWriter;
 import ru.nsu.issuetracker.history.model.EventType;
+import ru.nsu.issuetracker.projectaccess.api.MemberAssignments;
 import ru.nsu.issuetracker.taskmanagement.dto.TaskPerson;
 import ru.nsu.issuetracker.taskmanagement.entity.Task;
 import ru.nsu.issuetracker.taskmanagement.repository.TaskRepository;
 
 @Service
-public class TaskAssignmentService {
+public class TaskAssignmentService implements MemberAssignments {
     private final TaskRepository tasks;
     private final HistoryWriter history;
 
@@ -23,6 +24,7 @@ public class TaskAssignmentService {
         this.history = history;
     }
 
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void unassignMember(UUID projectId, UUID userId) {
         var assigned = tasks.assignedTo(projectId, userId);
