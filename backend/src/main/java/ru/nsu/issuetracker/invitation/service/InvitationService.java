@@ -162,8 +162,16 @@ public class InvitationService implements RoleInvitations {
     }
 
     @Transactional
-    public ProjectSummary respond(UUID id, String token, boolean accept) {
-        var hash = token == null ? null : InvitationToken.hash(token);
+    public ProjectSummary respond(UUID invitationId, boolean accepted) {
+        return reply(invitationId, null, accepted);
+    }
+
+    @Transactional
+    public ProjectSummary respondByToken(String token, boolean accepted) {
+        return reply(null, InvitationToken.hash(token), accepted);
+    }
+
+    private ProjectSummary reply(UUID id, String hash, boolean accept) {
         var projectId = invitations.lockProject(id, hash).orElseThrow(InvitationService::missing);
         var invitation = (id == null ? invitations.findByTokenHash(hash) : invitations.findById(id))
                 .orElseThrow(InvitationService::missing);

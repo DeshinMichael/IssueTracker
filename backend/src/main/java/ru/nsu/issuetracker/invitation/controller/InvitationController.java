@@ -62,16 +62,26 @@ public class InvitationController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.preview(token));
     }
 
-    @PostMapping({"/invitations/{token}/accept", "/invitations/by-id/{id}/accept"})
-    public ProjectSummary accept(@PathVariable(required = false) UUID id,
-            @PathVariable(required = false) String token) {
-        return service.respond(id, token, true);
+    @PostMapping("/invitations/{token}/accept")
+    public ProjectSummary acceptByToken(@PathVariable String token) {
+        return service.respondByToken(token, true);
     }
 
-    @PostMapping({"/invitations/{token}/decline", "/invitations/by-id/{id}/decline"})
+    @PostMapping("/invitations/{token}/decline")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void decline(@PathVariable(required = false) UUID id, @PathVariable(required = false) String token) {
-        service.respond(id, token, false);
+    public void declineByToken(@PathVariable String token) {
+        service.respondByToken(token, false);
+    }
+
+    @PostMapping("/invitations/by-id/{id}/accept")
+    public ProjectSummary accept(@PathVariable UUID id) {
+        return service.respond(id, true);
+    }
+
+    @PostMapping("/invitations/by-id/{id}/decline")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void decline(@PathVariable UUID id) {
+        service.respond(id, false);
     }
 
     public record Items<T>(List<T> items) { }
