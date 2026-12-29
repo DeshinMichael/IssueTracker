@@ -18,20 +18,19 @@ import ru.nsu.issuetracker.security.api.CurrentActor;
 import ru.nsu.issuetracker.task.comment.dto.CommentRequest;
 import ru.nsu.issuetracker.task.comment.entity.Comment;
 import ru.nsu.issuetracker.task.comment.repository.CommentRepository;
-import ru.nsu.issuetracker.task.management.entity.Task;
-import ru.nsu.issuetracker.task.management.exception.TaskException;
-import ru.nsu.issuetracker.task.management.repository.TaskRepository;
+import ru.nsu.issuetracker.taskmanagement.api.TaskQueries;
+import ru.nsu.issuetracker.taskmanagement.exception.TaskException;
 
 @Service
 public class CommentService {
     private final ProjectAccess access;
     private final BoardRevision revisions;
-    private final TaskRepository tasks;
+    private final TaskQueries tasks;
     private final CommentRepository comments;
     private final CurrentActor actor;
     private final HistoryWriter history;
 
-    public CommentService(ProjectAccess access, TaskRepository tasks, CommentRepository comments,
+    public CommentService(ProjectAccess access, TaskQueries tasks, CommentRepository comments,
             CurrentActor actor, HistoryWriter history, BoardRevision revisions) {
         this.actor = actor;
         this.history = history;
@@ -44,7 +43,7 @@ public class CommentService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public CommentPage list(UUID projectId, UUID taskId, int limit, int offset) {
         access.require(projectId, ProjectAction.VIEW_TASK, PermissionScope.task(projectId, taskId));
-        task(projectId, taskId);
+        tasks.requireTask(projectId, taskId);
         return new CommentPage(comments.list(taskId, limit, offset), comments.count(taskId));
     }
 
@@ -100,14 +99,9 @@ public class CommentService {
 
     private ProjectContext lockForComment(UUID projectId, UUID taskId) {
         access.lockForChange(projectId, ProjectAction.VIEW_TASK, PermissionScope.task(projectId, taskId));
-        var task = task(projectId, taskId);
+        var task = tasks.requireTask(projectId, taskId);
         return access.require(projectId, ProjectAction.COMMENT_TASK,
                 new PermissionScope(projectId, ScopeKind.TASK, taskId, task.columnId()));
-    }
-
-    private Task task(UUID projectId, UUID taskId) {
-        return tasks.findByIdAndProjectId(taskId, projectId)
-                .orElseThrow(() -> new TaskException(404, "TASK_NOT_FOUND"));
     }
 
     public record CommentPage(List<Comment> items, long total) { }

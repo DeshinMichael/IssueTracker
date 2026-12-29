@@ -16,10 +16,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
-import ru.nsu.issuetracker.project.membership.entity.ProjectMember;
-import ru.nsu.issuetracker.project.membership.repository.ProjectMemberRepository;
-import ru.nsu.issuetracker.project.management.repository.ProjectDeletionRepository;
-import ru.nsu.issuetracker.project.management.repository.ProjectRepository;
+import ru.nsu.issuetracker.projectaccess.entity.ProjectMember;
+import ru.nsu.issuetracker.projectaccess.repository.ProjectMemberRepository;
+import ru.nsu.issuetracker.project.repository.ProjectDeletionRepository;
+import ru.nsu.issuetracker.project.repository.ProjectRepository;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;

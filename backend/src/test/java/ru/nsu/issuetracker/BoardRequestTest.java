@@ -6,9 +6,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.util.LinkedMultiValueMap;
-import ru.nsu.issuetracker.task.board.dto.BoardRequest;
-import ru.nsu.issuetracker.task.management.dto.TaskFilter;
-import ru.nsu.issuetracker.task.management.exception.TaskException;
+import ru.nsu.issuetracker.taskboard.dto.BoardRequest;
+import ru.nsu.issuetracker.taskmanagement.dto.TaskFilter;
+import ru.nsu.issuetracker.taskmanagement.exception.TaskException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;

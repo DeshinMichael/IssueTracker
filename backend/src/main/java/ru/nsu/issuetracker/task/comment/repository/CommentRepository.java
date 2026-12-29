@@ -7,7 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 import ru.nsu.issuetracker.task.comment.entity.Comment;
-import ru.nsu.issuetracker.task.management.dto.TaskPerson;
+import ru.nsu.issuetracker.taskmanagement.dto.TaskPerson;
 
 @Repository
 public class CommentRepository {

@@ -16,8 +16,8 @@ import org.springframework.web.bind.annotation.RestController;
 import ru.nsu.issuetracker.task.comment.dto.CommentRequest;
 import ru.nsu.issuetracker.task.comment.entity.Comment;
 import ru.nsu.issuetracker.task.comment.service.CommentService;
-import ru.nsu.issuetracker.task.management.dto.TaskRequestIds;
-import ru.nsu.issuetracker.task.management.exception.TaskException;
+import ru.nsu.issuetracker.taskmanagement.dto.TaskRequestIds;
+import ru.nsu.issuetracker.taskmanagement.exception.TaskException;
 
 @RestController
 @RequestMapping("/api/projects/{projectId}/tasks/{taskId}/comments")

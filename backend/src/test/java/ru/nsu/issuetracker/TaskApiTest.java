@@ -27,8 +27,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
-import ru.nsu.issuetracker.task.management.entity.Task;
-import ru.nsu.issuetracker.task.management.service.TaskReadService;
+import ru.nsu.issuetracker.taskmanagement.entity.Task;
+import ru.nsu.issuetracker.taskmanagement.service.TaskReadService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -210,7 +210,7 @@ class TaskApiTest extends PostgresTestSupport {
     void rollsBackTaskAssigneesAndTagsWhenResponseLoadingFails() throws Exception {
         var graph = graph(user);
         TaskReadService target = AopTestUtils.getUltimateTargetObject(read);
-        doThrow(new IllegalStateException("read failed")).when(target).details(any(Task.class));
+        doThrow(new IllegalStateException("read failed")).when(target).getTaskDetails(any(Task.class));
         assertError(perform(user, post(path(graph)).contentType("application/json").content(json.writeValueAsString(
                 Map.of("title", "Rollback", "assigneeIds", List.of(user.toString()), "tags", List.of("backend"))))),
                 500, "INTERNAL_ERROR");
@@ -354,7 +354,7 @@ class TaskApiTest extends PostgresTestSupport {
         var task = create(graph, Map.of("title", "Rollback"));
         var before = row(task);
         TaskReadService target = AopTestUtils.getUltimateTargetObject(read);
-        doThrow(new IllegalStateException("read failed")).when(target).details(any(Task.class));
+        doThrow(new IllegalStateException("read failed")).when(target).getTaskDetails(any(Task.class));
         assertError(move(user, graph, task, graph.start(), graph.progress()), 500, "INTERNAL_ERROR");
         assertThat(row(task)).isEqualTo(before);
         assertThat(moveEventCount(task)).isZero();

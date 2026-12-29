@@ -51,8 +51,8 @@ class TransitionEditor {
         configure(workflow);
         input.fields("sourceId", "allowedRoleIds");
         var source = columns.require(workflow, input.id("sourceId")).id();
-        var graph = new WorkflowGraph(transitions.findOrderedByWorkflowId(workflow.id()));
-        var targets = graph.predecessors(source);
+        var graph = new WorkflowGraphRules(transitions.findOrderedByWorkflowId(workflow.id()));
+        var targets = graph.previousColumns(source);
         if (targets.isEmpty()) {
             throw WorkflowException.invalidReturn();
         }

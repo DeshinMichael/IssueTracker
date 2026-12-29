@@ -6,8 +6,8 @@ import org.junit.jupiter.api.Test;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.ProjectAction;
 import ru.nsu.issuetracker.project.api.ScopeKind;
-import ru.nsu.issuetracker.project.permission.entity.PermissionMatrix;
-import ru.nsu.issuetracker.project.permission.entity.PermissionRule;
+import ru.nsu.issuetracker.projectaccess.entity.PermissionMatrix;
+import ru.nsu.issuetracker.projectaccess.entity.PermissionRule;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

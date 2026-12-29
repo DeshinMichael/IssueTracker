@@ -7,7 +7,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 import ru.nsu.issuetracker.project.api.PermissionScope;
 import ru.nsu.issuetracker.project.api.WorkflowPermissions;
-import ru.nsu.issuetracker.workflow.api.ColumnTasks;
+import ru.nsu.issuetracker.workflow.api.ColumnTaskRelocation;
 import ru.nsu.issuetracker.workflow.api.WorkflowException;
 import ru.nsu.issuetracker.workflow.dto.WorkflowInput;
 import ru.nsu.issuetracker.workflow.entity.Workflow;
@@ -18,13 +18,12 @@ import ru.nsu.issuetracker.workflow.repository.WorkflowTransitionRepository;
 @Component
 class ColumnEditor {
     private final WorkflowColumnRepository columns;
-
     private final WorkflowTransitionRepository transitions;
-    private final ColumnTasks tasks;
+    private final ColumnTaskRelocation tasks;
     private final WorkflowPermissions permissions;
 
     ColumnEditor(WorkflowColumnRepository columns, WorkflowTransitionRepository transitions,
-            ColumnTasks tasks, WorkflowPermissions permissions) {
+            ColumnTaskRelocation tasks, WorkflowPermissions permissions) {
         this.transitions = transitions;
         this.tasks = tasks;
         this.permissions = permissions;
@@ -83,8 +82,8 @@ class ColumnEditor {
             if (id.equals(targetId)) {
                 throw WorkflowException.invalid("targetColumnId", "INVALID_FORMAT");
             }
-            tasks.migrate(project, source, require(workflow, targetId));
-        } else if (tasks.occupied(project, id)) {
+            tasks.relocate(project, source, require(workflow, targetId));
+        } else if (tasks.hasTasks(project, id)) {
             throw new WorkflowException(409, "COLUMN_NOT_EMPTY", "В колонке остались задачи");
         }
         for (var edge : transitions.findOrderedByWorkflowId(workflow.id())) {
